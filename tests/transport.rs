@@ -157,6 +157,115 @@ async fn read_complete(stream: &mut TcpStream) -> Vec<u8> {
 }
 
 #[tokio::test]
+async fn tcp_provider_worker_retries_ordinary_payload_with_the_same_key() {
+    let server = Server::start().await;
+    let (created_status, run) = server
+        .json(
+            "POST",
+            "/runs",
+            Some(json!({"sequence": [
+                {"status_code":503,"duration_ms":0},
+                {"status_code":503,"duration_ms":0},
+                {"status_code":200,"duration_ms":0,"fixture":{"body":"accepted","content_type":"text/plain"}}
+            ]})),
+        )
+        .await;
+    assert_eq!(created_status, 201);
+    let path = run["provider_path"].as_str().unwrap();
+    let id = run["run_id"].as_str().unwrap();
+    let key = "synthetic-payment-operation-17";
+    let reference = "synthetic-invoice-42";
+    let payload = json!({"event": "invoice.paid", "reference": reference}).to_string();
+    let wire_request = format!(
+        "POST {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+         Content-Type: application/json\r\nIdempotency-Key: {key}\r\nContent-Length: {}\r\n\r\n{payload}",
+        payload.len()
+    );
+
+    let mut statuses = Vec::new();
+    for _ in 0..3 {
+        let response = server.exchange(wire_request.as_bytes().to_vec()).await;
+        let text = std::str::from_utf8(&response).unwrap();
+        assert!(!text.contains(key) && !text.contains(reference));
+        let (head, body) = split(&response);
+        assert_eq!(content_length(head), body.len());
+        let code = status(head);
+        statuses.push(code);
+        if code != 503 {
+            assert_eq!(body, b"accepted");
+            break;
+        }
+        assert_eq!(
+            serde_json::from_slice::<Value>(body).unwrap()["simulated"],
+            true
+        );
+    }
+    assert_eq!(statuses, [503, 503, 200]);
+    let (code, result) = server
+        .json("GET", &format!("/runs/{id}/receipts"), None)
+        .await;
+    assert_eq!(code, 200);
+    let serialized = result.to_string();
+    assert!(!serialized.contains(key) && !serialized.contains(reference));
+    let receipts = result["receipts"].as_array().unwrap();
+    assert_eq!(receipts.len(), statuses.len());
+    for (index, receipt) in receipts.iter().enumerate() {
+        assert_eq!(receipt["attempt"], index + 1);
+        assert_eq!(receipt["selected_status_code"], statuses[index]);
+        assert_eq!(receipt["outcome"], "completed");
+        assert_eq!(
+            receipt["provider_request"],
+            json!({
+                "body_bytes": payload.len(),
+                "idempotency_key": if index == 0 { "first" } else { "matches_first" }
+            })
+        );
+    }
+}
+
+#[tokio::test]
+async fn tcp_provider_limits_chunked_bodies_before_admitting_an_attempt() {
+    let server = Server::start().await;
+    let id = server
+        .create(json!([{"status_code":200,"duration_ms":0}]))
+        .await;
+    let path = format!("/runs/{id}/generations/1/attempts");
+    for (size, key, expected_status) in [(8193, "too-large", 413), (8192, "accepted", 200)] {
+        let mut wire_request = format!(
+            "POST {path} HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\
+             Content-Type: application/octet-stream\r\nTransfer-Encoding: chunked\r\nIdempotency-Key: {key}\r\n\r\n"
+        ).into_bytes();
+        for chunk in vec![0xff; size].chunks(4096) {
+            wire_request.extend(format!("{:x}\r\n", chunk.len()).bytes());
+            wire_request.extend_from_slice(chunk);
+            wire_request.extend_from_slice(b"\r\n");
+        }
+        wire_request.extend_from_slice(b"0\r\n\r\n");
+        let response = server.exchange(wire_request).await;
+        assert_eq!(
+            status(split(&response).0),
+            expected_status,
+            "body size {size}"
+        );
+    }
+
+    let (code, result) = server
+        .json("GET", &format!("/runs/{id}/receipts"), None)
+        .await;
+    assert_eq!(code, 200);
+    let receipts = result["receipts"].as_array().unwrap();
+    assert_eq!(receipts.len(), 1);
+    assert_eq!(receipts[0]["attempt"], 1);
+    assert_eq!(
+        receipts[0]["provider_request"],
+        json!({
+            "body_bytes": 8192,
+            "idempotency_key": "first"
+        })
+    );
+}
+
+#[tokio::test]
 async fn tcp_fault_sequence_recovers_and_reset_repeats_exact_wire_failures() {
     let server = Server::start().await;
     let fixture = "café 💤 ok";

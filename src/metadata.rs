@@ -30,6 +30,7 @@ pub(crate) async fn get(
                 "delays": true,
                 "status_codes": true,
                 "recovery_runs": true,
+                "provider_requests": true,
                 "run_reset": true,
                 "run_receipts": true,
                 "response_fixtures": true,

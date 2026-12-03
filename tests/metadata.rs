@@ -64,7 +64,7 @@ async fn metadata_is_bounded_and_exposes_only_the_declared_schema() {
             "contract_version": 1,
             "software": {"name": "sleepapi", "version": env!("CARGO_PKG_VERSION")},
             "capabilities": {
-                "delays": true, "status_codes": true, "recovery_runs": true,
+                "delays": true, "status_codes": true, "recovery_runs": true, "provider_requests": true,
                 "run_reset": true, "run_receipts": true, "response_fixtures": true,
                 "connection_drop": false, "truncated_response": false, "accept_then_drop": false,
                 "persistent_runs": false,
@@ -75,7 +75,8 @@ async fn metadata_is_bounded_and_exposes_only_the_declared_schema() {
             "limits": {
                 "max_duration_ms": 3_600_000, "max_in_flight": 1024, "max_request_body_bytes": 8192,
                 "runs": {"max_runs": 64, "max_sequence_steps": 64, "max_attempts_per_run": 1024,
-                    "max_receipts_per_run": 32, "default_ttl_ms": 300_000, "max_ttl_ms": 3_600_000},
+                    "max_receipts_per_run": 32, "default_ttl_ms": 300_000, "max_ttl_ms": 3_600_000,
+                    "max_idempotency_key_bytes": 256},
                 "fixtures": {"max_body_bytes": 4096, "max_headers": 5, "max_header_value_bytes": 256,
                     "content_types": ["application/json", "text/plain", "application/xml"],
                     "header_names": ["retry-after", "www-authenticate", "allow", "cache-control", "x-request-id"]},
