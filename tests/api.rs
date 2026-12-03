@@ -130,7 +130,7 @@ fn preflight(path: &str, origin: &str) -> Request<Body> {
         .header(header::ACCESS_CONTROL_REQUEST_METHOD, "POST")
         .header(
             header::ACCESS_CONTROL_REQUEST_HEADERS,
-            "content-type, authorization",
+            "content-type, authorization, idempotency-key",
         )
         .body(Body::empty())
         .unwrap()
@@ -188,7 +188,7 @@ async fn cors_is_disabled_by_default() {
 }
 
 #[tokio::test]
-async fn configured_cors_allows_json_and_authorization_preflights() {
+async fn configured_cors_allows_simulation_request_headers() {
     let app = cors_app();
     for path in [
         "/sleep/tokio",
@@ -198,6 +198,7 @@ async fn configured_cors_allows_json_and_authorization_preflights() {
         "/sleep",
         "/simulate/email",
         "/simulate/sms",
+        "/runs/run-1/generations/1/attempts",
     ] {
         let response = app
             .clone()
@@ -212,6 +213,7 @@ async fn configured_cors_allows_json_and_authorization_preflights() {
         assert_header_token(&response, "access-control-allow-methods", "POST");
         assert_header_token(&response, "access-control-allow-headers", "Content-Type");
         assert_header_token(&response, "access-control-allow-headers", "Authorization");
+        assert_header_token(&response, "access-control-allow-headers", "Idempotency-Key");
     }
 }
 

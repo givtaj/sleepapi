@@ -47,6 +47,14 @@ fn attempt(id: &str, generation: u64) -> Request<Body> {
     )
 }
 
+fn provider_request(path: &str, keys: &[&str], payload: impl Into<Body>) -> Request<Body> {
+    let mut request = Request::post(path);
+    for key in keys {
+        request = request.header("idempotency-key", *key);
+    }
+    request.body(payload.into()).unwrap()
+}
+
 fn poll_once<F: Future>(future: Pin<&mut F>) -> Poll<F::Output> {
     future.poll(&mut Context::from_waker(Waker::noop()))
 }
@@ -118,7 +126,8 @@ async fn run_limits_defaults_and_creation_are_discoverable() {
     assert_eq!(
         discovery["limits"],
         json!({"max_runs":64,"max_sequence_steps":64,"max_attempts_per_run":1024,
-            "max_receipts_per_run":32,"default_ttl_ms":300000,"max_ttl_ms":3600000})
+            "max_receipts_per_run":32,"default_ttl_ms":300000,"max_ttl_ms":3600000,
+            "max_idempotency_key_bytes":256})
     );
     let run = create(&app, json!({"sequence":[{"status_code":503}]})).await;
     let id = run["run_id"].as_str().unwrap();
@@ -192,6 +201,107 @@ async fn recovery_sequences_are_isolated_finite_and_resettable() {
     assert_eq!(result["attempt"], 1);
     assert_eq!(result["generation"], 2);
     assert_eq!(inspect(&app, ids[0]).await["attempts_started"], 4);
+}
+
+#[tokio::test]
+async fn provider_key_comparison_is_scoped_to_admitted_requests_in_one_generation() {
+    let app = app();
+    let run = create(&app, zero_steps(&[200; 5])).await;
+    let id = run["run_id"].as_str().unwrap();
+    let path = run["provider_path"].as_str().unwrap();
+    assert_eq!(path, format!("/runs/{id}/generations/1/attempts"));
+    let mut legacy = attempt(id, 1);
+    legacy
+        .headers_mut()
+        .insert("idempotency-key", "legacy-key".parse().unwrap());
+    assert_eq!(app.clone().oneshot(legacy).await.unwrap().status(), 200);
+    for keys in [
+        &[][..],
+        &["synthetic-A"],
+        &["synthetic-B"],
+        &["synthetic-A"],
+    ] {
+        let response = app
+            .clone()
+            .oneshot(provider_request(path, keys, ""))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+    }
+    let snapshot = receipts(&app, id).await;
+    assert!(snapshot["receipts"][0].get("provider_request").is_none());
+    for (record, expected) in snapshot["receipts"].as_array().unwrap()[1..].iter().zip([
+        "missing",
+        "first",
+        "differs_from_first",
+        "matches_first",
+    ]) {
+        assert_eq!(
+            record["provider_request"],
+            json!({"body_bytes":0,"idempotency_key":expected})
+        );
+    }
+    let other = create(&app, zero_steps(&[200])).await;
+    let fresh = reset(&app, id, 1).await;
+    // The URL binds the generation, even if the opaque payload resembles a control request.
+    api_error(
+        app.clone()
+            .oneshot(provider_request(path, &["stale"], r#"{"generation":2}"#))
+            .await
+            .unwrap(),
+        StatusCode::CONFLICT,
+    )
+    .await;
+    assert_eq!(inspect(&app, id).await["generation_attempts"], 0);
+    assert_eq!(
+        fresh["provider_path"],
+        format!("/runs/{id}/generations/2/attempts")
+    );
+    for run in [&other, &fresh] {
+        let path = run["provider_path"].as_str().unwrap();
+        let response = app
+            .clone()
+            .oneshot(provider_request(path, &["synthetic-B"], "body"))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        let snapshot = receipts(&app, run["run_id"].as_str().unwrap()).await;
+        assert_eq!(
+            snapshot["receipts"][0]["provider_request"]["idempotency_key"],
+            "first"
+        );
+    }
+}
+
+#[tokio::test]
+async fn provider_input_limits_apply_before_admission() {
+    let app = app();
+    let run = create(&app, zero_steps(&[200])).await;
+    let path = run["provider_path"].as_str().unwrap();
+    let id = run["run_id"].as_str().unwrap();
+    let max_key = "x".repeat(256);
+    let long_key = "x".repeat(257);
+    for keys in [&[""][..], &["   "], &["first", "second"], &[&long_key]] {
+        let response = app
+            .clone()
+            .oneshot(provider_request(path, keys, "body"))
+            .await
+            .unwrap();
+        api_error(response, StatusCode::BAD_REQUEST).await;
+    }
+    let oversized = provider_request(path, &["unused"], vec![0xff; 8193]);
+    api_error(
+        app.clone().oneshot(oversized).await.unwrap(),
+        StatusCode::PAYLOAD_TOO_LARGE,
+    )
+    .await;
+    assert_eq!(inspect(&app, id).await["attempts_started"], 0);
+    let request = provider_request(path, &[&max_key], vec![0xff; 8192]);
+    assert_eq!(app.clone().oneshot(request).await.unwrap().status(), 200);
+    assert_eq!(
+        receipts(&app, id).await["receipts"][0]["provider_request"],
+        json!({"body_bytes":8192,"idempotency_key":"first"})
+    );
 }
 
 #[tokio::test(start_paused = true)]

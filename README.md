@@ -11,50 +11,39 @@ repeatable local scenarios. SleepAPI lets you:
 - Test retries against a sequence such as `503 → 503 → 200`, then reset and replay it.
 - Return exact response bodies or simulate dropped connections and truncated responses.
 
-SleepAPI is built with Rust, Axum, and Tokio. It runs locally with no external
-provider or hosted service. SleepAPI ships **source plus a Dockerfile**; build
-the image locally using Docker's configured default platform. The quickstart
-uses the published **v0.1.1-alpha.6** source. See the
-[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6).
+SleepAPI is built with Rust, Axum, and Tokio. It ships **source plus a Dockerfile**
+and runs locally. The quickstart builds the source in your current directory.
 
 [Quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
 [Configuration](#configuration) · [Development](#develop) · [Contributing](CONTRIBUTING.md)
 
 ## Quickstart: two failures, then success
 
-Each recovery attempt sends `POST /runs/{run_id}/attempts` with the run's current
-generation in a JSON object, such as `{"generation":1}`. To exercise an existing
-client's retry policy, its request builder must be able to send that method,
-path, and body. The [Python retry-client example](docs/client-acceptance.md)
-compares the responses the client received with the server's receipts.
-
-This example creates a run, sends three requests, then resets and replays the
-sequence. Use a POSIX shell (macOS/Linux, WSL, or Git Bash) with Git, `curl`,
-and `jq` installed, and Docker running in Linux-container mode. Docker compiles
-the Rust server during the build.
+See `503 → 503 → 200` from three requests, then reset the run and see the same
+sequence again. Use a POSIX shell (macOS/Linux, WSL, or Git Bash) with `curl`,
+`jq`, and Docker running in Linux-container mode.
 
 ### 1. Start SleepAPI
 
-In one terminal, clone the released source, build its Dockerfile, and start the
-server. The build uses your Docker platform defaults; no `--platform` override
-is required:
+Open a terminal in the SleepAPI source directory containing `Dockerfile`.
+If you need the source, choose a version on the
+[releases page](https://github.com/givtaj/sleepapi/releases), download its
+source archive, and open the extracted directory. Build and run that copy
+using Docker's default platform.
 
 ```sh
-git clone --branch v0.1.1-alpha.6 --depth 1 https://github.com/givtaj/sleepapi.git sleepapi-alpha6
-cd sleepapi-alpha6
-docker build -t sleepapi:0.1.1-alpha.6 .
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:0.1.1-alpha.6
+docker build -t sleepapi:local .
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:local
 ```
 
 The first build downloads base images and Rust dependencies. Wait for
-`sleepapi listening` before continuing. You can also [build the current source](#build-the-current-source)
-or [run with Rust](#run-with-rust).
+`sleepapi listening` before continuing. For a native build, see [Run with Rust](#run-with-rust).
 
 ### 2. Get two failures followed by success
 
-Run the remaining steps in a second terminal, keeping the same shell open so
-the variables and function remain available. Create a run and save its returned
-ID and generation:
+Open a second terminal in the same source directory. Keep this shell open
+through cleanup. Create a run and save the ID and generation that each attempt
+will send.
 
 ```sh
 BASE_URL=http://127.0.0.1:3000
@@ -87,9 +76,17 @@ Attempt 2: HTTP 503
 Attempt 3: HTTP 200
 ```
 
-These are actual HTTP statuses. The loop sends each request; SleepAPI does not
-retry for you. The attempt requests deliberately omit curl's `--fail` flag
-because the `503` responses are expected.
+The loop sent each request. To see a client decide when to retry, run the
+optional verifier against the server you just started (Python 3.9+).
+
+```sh
+python3 examples/retry-client.py --base-url http://127.0.0.1:3000
+```
+
+Look for `"passed": true` in the JSON report. The verifier creates its own runs,
+checks the responses against the server's receipts, and exits nonzero on a failed
+check. To exercise your application's retry policy with one operation, follow
+[Applying this to your client](docs/client-acceptance.md#applying-this-to-your-client).
 
 ### 3. Reset and repeat
 
@@ -157,8 +154,8 @@ network access to download base images
 and Rust dependencies. The Rust compiler stays in the build stage, outside the
 runtime image.
 
-For a version-pinned build, use the [quickstart](#1-start-sleepapi).
-New releases distribute source and the Dockerfile, not prebuilt registry images.
+To build a particular release, start the [quickstart](#1-start-sleepapi) in its
+extracted source directory.
 
 ### Configure and stop the container
 
@@ -371,7 +368,7 @@ exhausting the shared capacity returns HTTP `429`, `Retry-After: 1`, and:
 | `DELETE /runs/{run_id}` | Remove a run and its retained state |
 
 The read-only [metadata endpoint and capability-check example](docs/server-metadata.md)
-are included in the **published alpha.6 source** used by the quickstart. The older
+are included in the **published alpha.6 source**. The older
 alpha.4 source does not contain `/metadata`.
 Check explicit capabilities rather than inferring support from the package
 version; metadata is a declaration, not verified binary or image provenance.
@@ -595,7 +592,7 @@ passed on released commit `0085226a91eb5f5a989de7377bb0e3e35a21d439`.
 [Fresh tagged-source verification](docs/release-evidence/2026-11-25-alpha6/README.md)
 passed for a default-platform Linux ARM64 Docker build, a native macOS ARM64
 install with both lost-reply restart controls, and anonymous release/archive
-access. The quickstart now builds that verified source tag locally. No Docker
+access. The quickstart builds directly from the extracted source. No Docker
 images or executable assets were published.
 
 The immutable alpha.6 tag retains the preparation-time candidate wording and

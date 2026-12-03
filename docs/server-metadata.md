@@ -21,7 +21,7 @@ of required protocols, wait methods, scenarios, and limits. Missing or malformed
 declarations produce `unknown`. [Exact-commit CI and fresh tagged-source
 verification](release-evidence/2026-11-25-alpha6/README.md) passed, including
 metadata, both installed lost-reply controls, and anonymous release/archive
-access. The quickstart now uses the verified alpha.6 tag.
+access.
 Use explicit capability discovery rather than inferring support from a version
 string, and verify artifact provenance separately.
 

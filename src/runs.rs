@@ -8,11 +8,12 @@ use std::{
 
 use axum::{
     Extension, Json, Router,
+    body::Bytes,
     extract::{
         ConnectInfo, Path, State,
-        rejection::{JsonRejection, PathRejection},
+        rejection::{BytesRejection, JsonRejection, PathRejection},
     },
-    http::{HeaderValue, StatusCode, Version, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Version, header},
     response::{IntoResponse, Response},
     routing::{get, post},
 };
@@ -31,6 +32,7 @@ const MAX_RUNS: usize = 64;
 const MAX_SEQUENCE_STEPS: usize = 64;
 const MAX_ATTEMPTS_PER_RUN: u64 = 1024;
 const MAX_RECEIPTS_PER_RUN: usize = 32;
+const MAX_IDEMPOTENCY_KEY_BYTES: usize = 256;
 const DEFAULT_TTL_MS: u64 = 300_000;
 const MAX_TTL_MS: u64 = 3_600_000;
 
@@ -48,6 +50,7 @@ struct Run {
     expires_at: Instant,
     sequence: Vec<Step>,
     receipts: VecDeque<Receipt>,
+    first_provider_key: Option<Box<[u8]>>,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -99,6 +102,71 @@ struct GenerationRequest {
     generation: u64,
 }
 
+struct ProviderRequest {
+    body_bytes: usize,
+    idempotency_key: Option<Box<[u8]>>,
+}
+
+impl ProviderRequest {
+    fn from_headers(headers: HeaderMap, body_bytes: usize) -> Result<Self, ApiError> {
+        let mut values = headers.get_all("idempotency-key").iter();
+        let idempotency_key = match values.next() {
+            None => None,
+            Some(value) => {
+                let key = value.as_bytes();
+                if values.next().is_some()
+                    || key.len() > MAX_IDEMPOTENCY_KEY_BYTES
+                    || !key.iter().any(u8::is_ascii_graphic)
+                    || !key.iter().all(|&b| b == b' ' || b.is_ascii_graphic())
+                {
+                    return Err(ApiError::new(
+                        StatusCode::BAD_REQUEST,
+                        "Idempotency-Key must be a single nonblank printable ASCII value of at most 256 bytes",
+                    ));
+                }
+                // Copy only the bounded field; the incoming headers may share a larger buffer.
+                Some(Box::from(key))
+            }
+        };
+        Ok(Self {
+            body_bytes,
+            idempotency_key,
+        })
+    }
+
+    fn observe(self, run: &mut Run) -> ProviderRequestReceipt {
+        // Reservation order defines the baseline, independent of receipt eviction or completion.
+        let idempotency_key = match (self.idempotency_key, &run.first_provider_key) {
+            (None, _) => KeyComparison::Missing,
+            (Some(key), None) => {
+                run.first_provider_key = Some(key);
+                KeyComparison::First
+            }
+            (Some(key), Some(first)) if key == *first => KeyComparison::MatchesFirst,
+            (Some(_), Some(_)) => KeyComparison::DiffersFromFirst,
+        };
+        ProviderRequestReceipt {
+            body_bytes: self.body_bytes,
+            idempotency_key,
+        }
+    }
+}
+
+#[derive(Clone, Serialize)]
+struct ProviderRequestReceipt {
+    body_bytes: usize,
+    idempotency_key: KeyComparison,
+}
+
+#[derive(Clone, Copy, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum KeyComparison {
+    Missing,
+    First,
+    MatchesFirst,
+    DiffersFromFirst,
+}
+
 #[derive(Clone, Serialize)]
 struct Receipt {
     generation: u64,
@@ -113,6 +181,8 @@ struct Receipt {
     fault: Option<Fault>,
     #[serde(skip_serializing_if = "Option::is_none")]
     provider_accepted: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    provider_request: Option<ProviderRequestReceipt>,
     #[serde(skip_serializing_if = "Option::is_none")]
     injection_stage: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -133,6 +203,7 @@ enum Outcome {
 struct Summary {
     run_id: String,
     generation: u64,
+    provider_path: String,
     attempts_started: u64,
     generation_attempts: usize,
     ttl_ms: u64,
@@ -146,6 +217,7 @@ impl Run {
         Summary {
             run_id: id.into(),
             generation: self.generation,
+            provider_path: format!("/runs/{id}/generations/{}/attempts", self.generation),
             attempts_started: self.attempts_started,
             generation_attempts: self.generation_attempts,
             ttl_ms: self.ttl_ms,
@@ -195,6 +267,10 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/runs/{run_id}", get(inspect).delete(delete))
         .route("/runs/{run_id}/receipts", get(receipts))
         .route("/runs/{run_id}/attempts", post(attempt))
+        .route(
+            "/runs/{run_id}/generations/{generation}/attempts",
+            post(provider_attempt),
+        )
         .route("/runs/{run_id}/reset", post(reset))
 }
 
@@ -216,6 +292,7 @@ pub(crate) fn declared_limits() -> Value {
             "max_sequence_steps": MAX_SEQUENCE_STEPS,
             "max_attempts_per_run": MAX_ATTEMPTS_PER_RUN,
             "max_receipts_per_run": MAX_RECEIPTS_PER_RUN,
+            "max_idempotency_key_bytes": MAX_IDEMPOTENCY_KEY_BYTES,
             "default_ttl_ms": DEFAULT_TTL_MS,
             "max_ttl_ms": MAX_TTL_MS,
     })
@@ -294,6 +371,7 @@ async fn create(
             expires_at: now + Duration::from_millis(request.ttl_ms),
             sequence: request.sequence,
             receipts: VecDeque::new(),
+            first_provider_key: None,
         };
         let summary = run.summary(&id, now);
         store.next_id = next_id;
@@ -354,6 +432,7 @@ async fn reset(
         })?;
         run.generation_attempts = 0;
         run.receipts.clear();
+        run.first_provider_key = None;
         run.summary(&id, now)
     };
     Ok(Json(summary))
@@ -442,6 +521,34 @@ async fn attempt(
 ) -> Result<Response, ApiError> {
     let id = path_id(path)?;
     let Json(Object(request)) = payload.map_err(ApiError::from)?;
+    execute_attempt(state, id, request.generation, version, connection, None).await
+}
+
+async fn provider_attempt(
+    State(state): State<AppState>,
+    path: Result<Path<(String, u64)>, PathRejection>,
+    version: Version,
+    connection: Option<Extension<ConnectInfo<FaultConnection>>>,
+    headers: HeaderMap,
+    payload: Result<Bytes, BytesRejection>,
+) -> Result<Response, ApiError> {
+    let Path((id, generation)) =
+        path.map_err(|error| ApiError::new(error.status(), error.body_text()))?;
+    let body_bytes = payload
+        .map_err(|error| ApiError::new(error.status(), error.body_text()))?
+        .len();
+    let request = ProviderRequest::from_headers(headers, body_bytes)?;
+    execute_attempt(state, id, generation, version, connection, Some(request)).await
+}
+
+async fn execute_attempt(
+    state: AppState,
+    id: String,
+    generation: u64,
+    version: Version,
+    connection: Option<Extension<ConnectInfo<FaultConnection>>>,
+    provider_request: Option<ProviderRequest>,
+) -> Result<Response, ApiError> {
     // Validation and global admission precede sequence consumption. A rejected
     // request consumes no step. This permit is released if reservation fails.
     let permit = state
@@ -454,7 +561,7 @@ async fn attempt(
         let now = Instant::now();
         store.prune(now);
         let run = store.get_mut(&id)?;
-        run.check_generation(request.generation)?;
+        run.check_generation(generation)?;
         if run.attempts_started >= MAX_ATTEMPTS_PER_RUN {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
@@ -479,6 +586,7 @@ async fn attempt(
         if run.receipts.len() == MAX_RECEIPTS_PER_RUN {
             run.receipts.pop_front();
         }
+        let provider_request = provider_request.map(|request| request.observe(run));
         run.receipts.push_back(Receipt {
             generation: run.generation,
             attempt,
@@ -490,6 +598,7 @@ async fn attempt(
             elapsed_ms: None,
             fault: step.fault,
             provider_accepted: None,
+            provider_request,
             injection_stage: None,
             injected_body_bytes: None,
         });
