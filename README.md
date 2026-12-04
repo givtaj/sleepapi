@@ -17,7 +17,7 @@ the image locally using Docker's configured default platform. The quickstart
 uses the published **v0.1.1-alpha.6** source. See the
 [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6).
 
-[Quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
+[Try the browser demo](https://sleepapi.givtaj.workers.dev/) · [Quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
 [Configuration](#configuration) · [Development](#develop) · [Contributing](CONTRIBUTING.md)
 
 ## Quickstart: two failures, then success
