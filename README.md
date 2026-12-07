@@ -133,8 +133,12 @@ SleepAPI started as a general slow-and-failing HTTP endpoint, and those tools
 still work for any HTTP client, not just messaging workers.
 
 A recovery run replays a fixed sequence such as `503 → 503 → 200` on
-`POST /runs/{run_id}/attempts`, and can be reset and replayed. See the
-[recovery-run guide](docs/recovery-runs.md) and the
+`POST /runs/{run_id}/attempts`, and can be reset and replayed. To test an
+existing client without changing how it builds requests, set its base URL to
+`http://127.0.0.1:3000/runs/{run_id}/http/{generation}` (or `/http/latest` to
+keep one URL across resets). Every request below it takes the next step,
+whatever its method, path, query or body. See the
+[recovery-run guide](docs/recovery-runs.md#point-an-unmodified-client-at-a-run) and the
 [Python retry-client example](docs/client-acceptance.md).
 
 Stateless routes wait for a configurable delay and return a chosen status, for

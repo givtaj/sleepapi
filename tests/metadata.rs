@@ -65,7 +65,7 @@ async fn metadata_is_bounded_and_exposes_only_the_declared_schema() {
             "software": {"name": "sleepapi", "version": env!("CARGO_PKG_VERSION")},
             "capabilities": {
                 "delays": true, "status_codes": true, "recovery_runs": true,
-                "run_reset": true, "run_receipts": true, "run_messages": true, "response_fixtures": true,
+                "run_reset": true, "run_receipts": true, "run_messages": true, "run_base_url": true, "response_fixtures": true,
                 "connection_drop": false, "truncated_response": false, "accept_then_drop": false,
                 "persistent_runs": false,
             },

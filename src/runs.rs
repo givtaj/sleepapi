@@ -31,6 +31,7 @@ const MAX_RUNS: usize = 64;
 const MAX_SEQUENCE_STEPS: usize = 64;
 const MAX_ATTEMPTS_PER_RUN: u64 = 1024;
 const MAX_RECEIPTS_PER_RUN: usize = 32;
+const MAX_RECIPIENTS: usize = 50;
 const DEFAULT_TTL_MS: u64 = 300_000;
 const MAX_TTL_MS: u64 = 3_600_000;
 
@@ -106,19 +107,80 @@ struct SendRequest<M> {
     message: Object<M>,
 }
 
+/// One address, or a list of addresses. A single address is captured as a string.
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Recipients {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Recipients {
+    /// Captures a one-item list as a string, the shape used before lists were accepted.
+    pub(crate) fn compact(self) -> Self {
+        match self {
+            Recipients::Many(mut addresses) if addresses.len() == 1 => {
+                Recipients::One(addresses.pop().expect("one address"))
+            }
+            recipients => recipients,
+        }
+    }
+
+    fn addresses(&self) -> &[String] {
+        match self {
+            Recipients::One(address) => std::slice::from_ref(address),
+            Recipients::Many(addresses) => addresses,
+        }
+    }
+
+    pub(crate) fn validate(&self, field: &str, allow_empty: bool) -> Result<(), ApiError> {
+        let addresses = self.addresses();
+        if (!allow_empty && addresses.is_empty())
+            || addresses.len() > MAX_RECIPIENTS
+            || addresses.iter().any(|address| address.trim().is_empty())
+        {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("{field} must contain 1..={MAX_RECIPIENTS} non-empty addresses"),
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Email {
-    pub(crate) to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
+    pub(crate) to: Recipients,
     pub(crate) subject: String,
-    pub(crate) text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) html: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cc: Option<Recipients>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) bcc: Option<Recipients>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reply_to: Option<Recipients>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Sms {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) messaging_service_sid: Option<String>,
     pub(crate) to: String,
-    pub(crate) text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) text: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) media_urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) content_sid: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -129,6 +191,38 @@ pub(crate) enum Message {
 }
 
 impl Message {
+    /// Checks the content every channel needs, whichever route submitted it.
+    pub(crate) fn validate(&self) -> Result<(), ApiError> {
+        let missing = match self {
+            Message::Email(email) => {
+                email.to.validate("to", false)?;
+                for (field, recipients) in [
+                    ("cc", &email.cc),
+                    ("bcc", &email.bcc),
+                    ("reply_to", &email.reply_to),
+                ] {
+                    if let Some(recipients) = recipients {
+                        recipients.validate(field, true)?;
+                    }
+                }
+                email.text.is_none() && email.html.is_none()
+            }
+            Message::Sms(sms) => {
+                sms.text.is_none() && sms.media_urls.is_empty() && sms.content_sid.is_none()
+            }
+        };
+        if missing {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                match self {
+                    Message::Email(_) => "an email requires text or html",
+                    Message::Sms(_) => "an SMS requires text, a media URL or a content SID",
+                },
+            ));
+        }
+        Ok(())
+    }
+
     fn channel(&self) -> &'static str {
         match self {
             Message::Email(_) => "email",
@@ -249,6 +343,54 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/runs/{run_id}/sms", message_route(Message::Sms))
         .route("/runs/{run_id}/attempts", post(attempt))
         .route("/runs/{run_id}/reset", post(reset))
+        // A base URL for an unmodified HTTP client: any path, method, query, or
+        // body below it is one attempt. The generation is a number or `latest`.
+        .route("/runs/{run_id}/http/{generation}", passthrough_route())
+        .route("/runs/{run_id}/http/{generation}/", passthrough_route())
+        .route(
+            "/runs/{run_id}/http/{generation}/{*path}",
+            passthrough_route(),
+        )
+}
+
+fn passthrough_route() -> MethodRouter<AppState> {
+    // OPTIONS is left out so a browser preflight never consumes a step.
+    let handler = async |State(state): State<AppState>,
+                         path: Result<Path<HashMap<String, String>>, PathRejection>,
+                         version: Version,
+                         connection: Connection| {
+        let Path(params) =
+            path.map_err(|error| ApiError::new(error.status(), error.body_text()))?;
+        let generation = parse_generation(&params["generation"])?;
+        execute_attempt(
+            state,
+            params["run_id"].clone(),
+            version,
+            connection,
+            generation,
+            None,
+        )
+        .await
+    };
+    get(handler)
+        .post(handler)
+        .put(handler)
+        .patch(handler)
+        .delete(handler)
+}
+
+/// A path generation: a number pins the attempt to that generation and `latest`
+/// follows resets.
+pub(crate) fn parse_generation(value: &str) -> Result<Option<u64>, ApiError> {
+    if value == "latest" {
+        return Ok(None);
+    }
+    value.parse().map(Some).map_err(|_| {
+        ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "generation must be a positive integer or latest",
+        )
+    })
 }
 
 async fn limits(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -524,13 +666,15 @@ fn message_route<M: DeserializeOwned + Send + 'static>(
                     payload: Result<Json<Object<SendRequest<M>>>, JsonRejection>| {
             let id = path_id(path)?;
             let Json(Object(request)) = payload.map_err(ApiError::from)?;
+            let message = wrap(request.message.0);
+            message.validate()?;
             execute_attempt(
                 state,
                 id,
                 version,
                 connection,
-                request.generation,
-                Some(wrap(request.message.0)),
+                Some(request.generation),
+                Some(message),
             )
             .await
         },
@@ -546,7 +690,15 @@ async fn attempt(
 ) -> Result<Response, ApiError> {
     let id = path_id(path)?;
     let Json(Object(request)) = payload.map_err(ApiError::from)?;
-    execute_attempt(state, id, version, connection, request.generation, None).await
+    execute_attempt(
+        state,
+        id,
+        version,
+        connection,
+        Some(request.generation),
+        None,
+    )
+    .await
 }
 
 pub(crate) async fn execute_attempt(
@@ -554,7 +706,7 @@ pub(crate) async fn execute_attempt(
     id: String,
     version: Version,
     connection: Connection,
-    generation: u64,
+    generation: Option<u64>,
     message: Option<Message>,
 ) -> Result<Response, ApiError> {
     let operation = message.as_ref().map_or("run", Message::channel);
@@ -570,7 +722,9 @@ pub(crate) async fn execute_attempt(
         let now = Instant::now();
         store.prune(now);
         let run = store.get_mut(&id)?;
-        run.check_generation(generation)?;
+        if let Some(generation) = generation {
+            run.check_generation(generation)?;
+        }
         if run.attempts_started >= MAX_ATTEMPTS_PER_RUN {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,

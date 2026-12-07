@@ -16,7 +16,7 @@ refer to the repository root. To check a running native server, use
 | Node, TypeScript or Rust backend | Start the native binary or build the Dockerfile and use the HTTP SDK | Real HTTP/1.1 behavior, including missing headers and truncated bodies |
 | Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
 | Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
-| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's single-recipient plain-text send request and response parsing |
+| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's real send request, including HTML, several recipients and media, and response parsing |
 
 ## Embed the library in a Rust app
 
@@ -222,8 +222,8 @@ sequence in admission order. Separate runs isolate independent workers.
 
 | Operation | Request or result |
 | --- | --- |
-| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}` |
-| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}` |
+| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}`. `text` or `html` is required. `to`, `cc`, `bcc` and `reply_to` take one address or a list of up to 50 |
+| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}`. `text` or a `media_urls` list is required |
 | `GET /runs/{id}/messages` | `{"run_id":"run-1","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
 | `GET /runs/{id}/receipts` | Server-side result for each recent attempt, including the injection stage and simulated acceptance where applicable |
 | `POST /runs/{id}/reset` | Supply the current generation, then use the returned generation. Reset clears captures and receipts |

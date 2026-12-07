@@ -100,6 +100,7 @@ that does not understand the schema must treat capability support as unknown.
 | `run_reset` | `true`; generation-guarded reset/replay |
 | `run_receipts` | `true`; bounded per-run diagnostic receipts |
 | `run_messages` | Current source supports run-scoped email and SMS submission and inspection. Earlier builds omit this capability. |
+| `run_base_url` | Current source serves `/runs/{run_id}/http/{generation}/…` so an unmodified client can use a run as its base URL. Earlier builds omit this capability. |
 | `response_fixtures` | `true`; exact UTF-8 fixture bodies within the fixture limits |
 | `connection_drop` | `true` only when this metadata request uses HTTP/1.1 through the instrumented `FaultListener` |
 | `accept_then_drop` | Available since alpha.6 and `true` only through the same HTTP/1.1 listener. Records simulated acceptance before dropping the final response. |
