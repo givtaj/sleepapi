@@ -5,6 +5,11 @@ the alpha.4 HTTP API. It uses Python's standard library to exercise finite retry
 flows and writes a JSON result with client observations and separate server
 receipts. Use Python 3.9 or newer. No Python packages are required.
 
+For a short account of the responses and receipt checks, use the
+[retry walkthrough in the README](../README.md#watch-a-client-retry).
+Running this checkout's script without `--summary` prints the full JSON
+report. With either output format, `--output` saves JSON to a new file.
+
 ## Run against the pinned release
 
 The example is a post-alpha.4 addition: keep it in your current checkout and

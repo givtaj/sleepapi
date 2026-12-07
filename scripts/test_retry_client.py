@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Reject false-positive fault classifications in the runnable retry example."""
+"""Check fault classification and reporting in the runnable retry example."""
 
 import http.client
 import importlib.util
 import io
+import json
 from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -86,6 +88,33 @@ class RetryClientTests(unittest.TestCase):
                 CLIENT.retry_sequence(("127.0.0.1", 3000), "/runs/run-1", 1, sequence, observations)
             self.assertEqual(factory.call_count, 1)
         self.assertEqual(len(observations), 1)
+
+    def test_summary_shows_observed_attempts_for_each_generation(self):
+        attempts = [{"kind": "connection_drop", "http_status": None},
+                    {"kind": "truncated_response", "http_status": 202},
+                    {"kind": "response", "http_status": 200}]
+        generation = {"client_attempts": attempts, "server_receipts": {"receipts": [{}, {}, {}]}}
+        case = {"name": "transport_recovery", "generations": [generation, generation],
+                "cleanup": "deleted_and_absent"}
+        summary = CLIENT.format_summary({"passed": True, "cases": [case]})
+        observed = "connection closed before headers -> HTTP 202 (truncated body) -> HTTP 200"
+        self.assertIn("Transport recovery", summary)
+        self.assertIn("First run", summary)
+        self.assertIn("Replay", summary)
+        self.assertEqual(summary.count(observed), 2)
+        self.assertIn("Verified 6 server receipts", summary)
+
+    def test_summary_failure_preserves_exit_code_reason_and_json_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "report.json"
+            args = ["retry-client.py", "--base-url", "https://localhost", "--summary",
+                    "--output", str(output)]
+            with patch.object(CLIENT.sys, "argv", args), patch("sys.stdout", new_callable=io.StringIO) as stdout:
+                self.assertEqual(CLIENT.main(), 1)
+            report = json.loads(output.read_text(encoding="utf-8"))
+        self.assertFalse(report["passed"])
+        self.assertIn("loopback", report["error"])
+        self.assertEqual(stdout.getvalue().splitlines(), ["FAIL  " + report["error"]])
 
 
 if __name__ == "__main__":

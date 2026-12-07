@@ -294,12 +294,42 @@ class Server:
             require(self.child.returncode == 0, f"owned server exited {self.child.returncode}")
 
 
+def format_summary(report):
+    if not report["passed"]:
+        return "FAIL  " + report.get("error", "Verification did not finish.")
+
+    lines = []
+    receipts = 0
+    deleted_runs = 0
+    for case in report["cases"]:
+        lines.append(case["name"].replace("_", " ").capitalize())
+        for index, record in enumerate(case["generations"]):
+            observations = []
+            for attempt in record["client_attempts"]:
+                if attempt["kind"] == "connection_drop":
+                    observation = "connection closed before headers"
+                else:
+                    observation = f"HTTP {attempt['http_status']}"
+                    if attempt["kind"] == "truncated_response":
+                        observation += " (truncated body)"
+                observations.append(observation)
+            label = "First run" if index == 0 else "Replay"
+            lines.append(f"  {label:<10} {' -> '.join(observations)}")
+            receipts += len(record["server_receipts"]["receipts"])
+        if case["cleanup"] == "deleted_and_absent":
+            deleted_runs += 1
+    lines.append(f"PASS  Verified {receipts} server receipts and deleted {deleted_runs} runs.")
+    return "\n".join(lines)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     target = parser.add_mutually_exclusive_group()
     target.add_argument("--base-url", default="http://127.0.0.1:3000",
                         help="existing local HTTP server (default: %(default)s)")
     target.add_argument("--binary", type=Path, help="launch and stop this SleepAPI binary on loopback")
+    parser.add_argument("--summary", action="store_true",
+                        help="print the observed retry sequences and verification result")
     parser.add_argument("--output", type=Path, help="also save the JSON report to a new file")
     args = parser.parse_args()
     report = {"schema_version": 1, "target_release": TARGET_RELEASE,
@@ -329,7 +359,10 @@ def main():
         if output is not None:
             with output:
                 output.write(encoded)
-        print(encoded, end="")
+        if args.summary:
+            print(format_summary(report))
+        else:
+            print(encoded, end="")
     return 0 if report["passed"] else 1
 
 
