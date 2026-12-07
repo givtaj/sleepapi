@@ -10,7 +10,7 @@ Use the [source-build quickstart](../README.md#quickstart-a-lost-acknowledgement
 to run it locally. The earlier `v0.1.1-alpha.4` source tag does not contain
 `/metadata`. Distribution is source plus a Dockerfile for local builds; registry
 images are not published.
-The historical [fresh tagged-source verification](release-evidence/2026-11-17-alpha5/README.md)
+The historical [fresh tagged-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-17-alpha5/README.md)
 includes metadata and capability-client checks, alongside signed-out source and
 release access for alpha.5.
 
@@ -19,7 +19,7 @@ The current source prerelease is **`0.1.1-alpha.6`, published on
 `accept_then_drop` capability and strengthens the example client's validation
 of required protocols, wait methods, scenarios, and limits. Missing or malformed
 declarations produce `unknown`. [Exact-commit CI and fresh tagged-source
-verification](release-evidence/2026-11-25-alpha6/README.md) passed, including
+verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md) passed, including
 metadata, both installed lost-reply controls, and anonymous release/archive
 access. The quickstart now uses the verified alpha.6 tag.
 Use explicit capability discovery rather than inferring support from a version

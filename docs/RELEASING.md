@@ -41,7 +41,7 @@ The published `v0.1.1-alpha.6` annotated tag resolves to
 [`0085226a91eb5f5a989de7377bb0e3e35a21d439`](https://github.com/givtaj/sleepapi/commit/0085226a91eb5f5a989de7377bb0e3e35a21d439).
 All four jobs passed in [main CI run 45592959784](https://github.com/givtaj/sleepapi/actions/runs/45592959784):
 100 Rust tests on each toolchain, 43 Python tests on stable, and native Linux
-AMD64/ARM64 Docker checks. [Fresh tagged-source verification](release-evidence/2026-11-25-alpha6/README.md)
+AMD64/ARM64 Docker checks. [Fresh tagged-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md)
 passed a default-platform Linux ARM64 Docker build and smoke, retry/reset/replay,
 and a native macOS ARM64 install with both lost-reply restart controls. Anonymous
 release/API/TAR/ZIP access and final release-note readback passed. All 565 tracked
@@ -56,7 +56,7 @@ All four jobs passed in
 [main CI run 44051798111](https://github.com/givtaj/sleepapi/actions/runs/44051798111)
 on that exact commit: Rust stable, Rust 1.94.0, native Linux AMD64 Docker and
 native Linux ARM64 Docker.
-[Fresh tagged-source verification](release-evidence/2026-11-17-alpha5/README.md)
+[Fresh tagged-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-17-alpha5/README.md)
 passed using Docker's default Linux ARM64 platform on macOS ARM64, including
 metadata, HTTP, fixtures, faults, retry/reset/replay and shutdown. The GitHub
 prerelease and tagged-source archives were verified without authentication.
@@ -80,7 +80,7 @@ integration records as
 [`de5627693c1ac24372bf209110d9acd2c11d1585`](https://github.com/givtaj/sleepapi/commit/de5627693c1ac24372bf209110d9acd2c11d1585).
 All four jobs passed in its
 [main CI run 42823594104](https://github.com/givtaj/sleepapi/actions/runs/42823594104).
-The [10 November clean-source verification](release-evidence/2026-11-10-alpha5/README.md)
+The [10 November clean-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-10-alpha5/README.md)
 downloaded that commit anonymously, matched all 551 source files, built with
 `--pull --no-cache` using Docker's default Linux ARM64 platform, and passed
 metadata, HTTP, recovery/replay, fixtures, transport faults and shutdown checks.
@@ -245,9 +245,9 @@ server clears its process-local runs and receipts. Missing or evicted receipts
 leave acceptance unknown. This control verifies simulated acceptance, not
 completion by a real provider. Docker smoke does not replace this native gate.
 
-The [candidate comparison](release-evidence/2026-11-23-lost-reply/README.md)
+The [candidate comparison](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-23-lost-reply/README.md)
 passed on macOS ARM64 against published alpha.5. The
-[alpha.6 tagged installation](release-evidence/2026-11-25-alpha6/README.md)
+[alpha.6 tagged installation](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md)
 subsequently passed both native installed controls. Each future tag containing
 this feature needs a fresh installation report for its own revision.
 
