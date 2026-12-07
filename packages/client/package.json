@@ -1,18 +1,45 @@
 {
   "name": "@sleepapi/client",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.1-alpha.6",
   "type": "module",
   "description": "Test email and SMS senders against a configured SleepAPI service",
   "license": "MIT",
+  "homepage": "https://github.com/givtaj/sleepapi/blob/main/docs/messaging.md",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/givtaj/sleepapi.git",
+    "directory": "packages/client"
+  },
+  "bugs": {
+    "url": "https://github.com/givtaj/sleepapi/issues"
+  },
+  "keywords": [
+    "sleepapi",
+    "testing",
+    "email",
+    "sms",
+    "retry",
+    "fault-injection",
+    "mock-server"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
   "exports": {
     ".": {
       "types": "./index.d.ts",
       "default": "./index.js"
     }
   },
-  "files": ["index.js", "index.d.ts"],
+  "files": [
+    "index.js",
+    "index.d.ts"
+  ],
   "scripts": {
     "test": "node --test test/client.test.mjs"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
   }
 }
