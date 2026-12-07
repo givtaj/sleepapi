@@ -4,6 +4,7 @@
 
 - Submit email and SMS messages to a recovery run, inspect captured content, and test worker retries and lost acknowledgements. The native server also accepts plain-text sends from the Resend and Twilio clients.
 - Use SleepAPI from JavaScript, TypeScript or Rust over HTTP. Rust apps can embed the messaging library directly, and browser or Node tests can load its WebAssembly build. A WASI HTTP component serves the complete-response messaging subset. [Messaging guide](docs/messaging.md)
+- Attach a separate JS/TS or Rust worker to a test-owned messaging run using its run ID and generation. [Worker integration example](docs/messaging.md#give-a-separate-worker-an-existing-run)
 
 ## 0.1.1-alpha.6 — 2026-11-25
 

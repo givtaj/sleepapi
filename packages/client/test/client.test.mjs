@@ -95,6 +95,78 @@ test("senders carry complete envelopes, return raw responses, and use independen
   ]);
 });
 
+test("a worker attaches locally and sends with the copied generation and encoded run ID", async () => {
+  const calls = [];
+  const worker = connect(base + "/simulation/", {
+    async fetch(url, init) {
+      calls.push({ url, ...init });
+      return new Response(null, { status: 409 });
+    },
+  });
+  const handle = { run_id: "mail/1%?#", generation: 7 };
+  const attached = worker.attachRun(handle);
+  assert.deepEqual(calls, []);
+  handle.generation = 8;
+  handle.run_id = "another-run";
+  const signal = new AbortController().signal;
+  assert.equal((await attached.sendEmail(message, { signal })).status, 409);
+  assert.equal((await attached.sendSms(sms)).status, 409);
+  assert.equal(calls[0].signal, signal);
+  assert.deepEqual(calls.map(call => [call.method, call.url, call.redirect, JSON.parse(call.body)]), [
+    ["POST", base + "/simulation/runs/mail%2F1%25%3F%23/email", "manual", { generation: 7, message }],
+    ["POST", base + "/simulation/runs/mail%2F1%25%3F%23/sms", "manual", { generation: 7, message: sms }],
+  ]);
+});
+
+test("an owner reads channel-specific messages and every receipt from a mixed run", async () => {
+  const messages = [
+    { attempt: 1, channel: "email", status: 202, message },
+    { attempt: 2, channel: "sms", status: 202, message: sms },
+  ];
+  const receipts = messages.map(({ attempt }) => ({ attempt, outcome: "completed" }));
+  const { client } = fakeServer(({ path, method }, n) => {
+    if (path === "/runs") return created(`run-${n}`);
+    if (method === "DELETE") return deleted();
+    const [, , id, route] = path.split("/");
+    const data = route === "messages" ? { messages } : { receipts };
+    return Response.json({ run_id: id, generation: 1, ...data });
+  });
+  const sequence = [{ status: 202 }, { status: 202 }];
+  await client.withRun({ email: sequence, sms: sequence }, async run => {
+    assert.deepEqual((await run.emailAttempts()).map(a => [a.attempt, a.message]), [[1, message]]);
+    assert.deepEqual((await run.smsAttempts()).map(a => [a.attempt, a.message]), [[2, sms]]);
+    assert.deepEqual(await run.emailReceipts(), receipts);
+    assert.deepEqual(await run.smsReceipts(), receipts);
+  });
+});
+
+test("handles exported by an owner are independent and scoped to the callback", async () => {
+  const { client } = fakeServer(({ method }, n) => method === "POST" ? created(`run-${n}`) : deleted());
+  let handle;
+  await client.withRun({ email: [{ status: 200 }], sms: [{ status: 202 }] }, run => {
+    handle = run.handle;
+    const exported = handle("email");
+    assert.deepEqual(JSON.parse(JSON.stringify(exported)), { run_id: "run-1", generation: 1 });
+    exported.run_id = "changed";
+    assert.deepEqual(handle("email"), { run_id: "run-1", generation: 1 });
+    assert.deepEqual(handle("sms"), { run_id: "run-2", generation: 1 });
+  });
+  assert.throws(() => handle("email"), /closed/);
+  await client.withRun({ email: [{ status: 200 }] }, run => {
+    assert.throws(() => run.handle("sms"), /Configure a sms sequence/);
+  });
+});
+
+test("attach rejects malformed handles before attempting any request", () => {
+  const { client, requests } = fakeServer(() => assert.fail("unexpected request"));
+  for (const handle of [null, {}, { run_id: "..", generation: 1 }, { run_id: ".", generation: 1 },
+    { run_id: "", generation: 1 }, { run_id: ".\r.", generation: 1 }, { run_id: "mail", generation: 0 },
+    { run_id: "mail", generation: Number.MAX_SAFE_INTEGER + 1 }, { run_id: "mail", generation: "1" }]) {
+    assert.throws(() => client.attachRun(handle), /invalid run coordinates/);
+  }
+  assert.deepEqual(requests, []);
+});
+
 test("a dropped send rejects exactly once and receipt inspection remains available", async () => {
   const lost = new TypeError("fetch failed");
   const { client, requests } = fakeServer(({ path, method }) => {
