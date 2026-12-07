@@ -1,8 +1,10 @@
 # Releasing SleepAPI
 
-The current source prerelease is **`0.1.1-alpha.6` — published on
-25 November 2026 (Europe/Madrid)**. It combines the four fixes from PR #26 and
-the lost-final-reply change from PR #27; see the
+The current release is **`0.1.1-alpha.7` — published on 7 December 2026**;
+see its [scope](ALPHA_READINESS.md#alpha7-release-scope-and-verification) and
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7).
+The previous source prerelease, `0.1.1-alpha.6` (25 November 2026), combined
+the four fixes from PR #26 and the lost-final-reply change from PR #27; see its
 [release scope](ALPHA_READINESS.md#alpha6-release-scope-and-verification).
 Its [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6)
 record the immutable source commit, exact-commit CI, fresh tagged-source

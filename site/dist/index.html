@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#faf9f5">
+  <meta name="description" content="Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs. One docker run to start.">
+  <title>SleepAPI · Would your worker send it twice?</title>
+  <link rel="icon" type="image/webp" href="frog.webp">
+  <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="demo.js"></script>
+  <script defer src="local.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main">Skip to content</a>
+  <header class="masthead">
+    <div class="wrap masthead-inner">
+      <a class="brand" href="#main" aria-label="SleepAPI home"><img src="frog.webp" alt="" width="45" height="37">SleepAPI</a>
+      <nav aria-label="Main navigation">
+        <a class="nav-demo" href="#demo">Demo</a>
+        <a href="#run">Run locally</a>
+        <a href="guide.html">Docs</a>
+        <a class="github" href="https://github.com/givtaj/sleepapi">GitHub</a>
+      </nav>
+    </div>
+  </header>
+  <main id="main">
+    <div class="wrap hero">
+      <section class="intro" aria-labelledby="headline">
+        <p class="category"><span class="signal" aria-hidden="true"></span> Local stand-in for Resend and Twilio</p>
+        <h1 id="headline">Would your<br class="wide-break"> worker<br class="narrow-break"> send<br class="wide-break"> it <em>twice?</em></h1>
+        <p class="lede">The provider accepted your email or SMS, then the reply never came back. Point your worker at SleepAPI instead of Resend or Twilio, script the failure, and check what it did next.</p>
+        <div class="hero-actions">
+          <a class="action primary" data-replay href="#demo"><span class="play-icon" aria-hidden="true"></span>Replay the demo</a>
+          <a class="action secondary" href="#run"><span class="terminal-icon" aria-hidden="true">›_</span>Run locally</a>
+        </div>
+      </section>
+
+      <section id="demo" class="demo" aria-labelledby="demo-heading" tabindex="-1" data-stage="3">
+        <div class="demo-title"><h2 id="demo-heading"><span class="scope-mark" aria-hidden="true"></span>Lost-reply demo</h2><span class="protocol">HTTP/1.1</span></div>
+        <div class="demo-body">
+          <div class="picker" role="group" aria-labelledby="drop-label">
+            <p id="drop-label">Drop the connection</p>
+            <div class="segments">
+              <button type="button" data-case="connection_drop" aria-pressed="false">Before acceptance</button>
+              <button type="button" data-case="accept_then_drop" aria-pressed="true">After acceptance</button>
+            </div>
+          </div>
+          <div class="ticket">
+            <div class="ticket-head"><span>Attempt receipt</span><span class="run-id" data-value="run">run-2</span></div>
+            <div class="ticket-reading"><strong>0 <span>bytes</span></strong><span>received by the worker</span></div>
+            <dl class="observations">
+              <div class="receipt-step"><dt>provider_accepted</dt><dd data-value="accepted">true</dd></div>
+              <div class="decision-step"><dt>On restart</dt><dd data-value="decision">Suppressed duplicate</dd></div>
+            </dl>
+            <div class="ticket-result decision-step"><strong data-value="sends">0</strong><span>additional requests<br>across three polls</span></div>
+          </div>
+          <div class="demo-caption"><span class="record-mark" aria-hidden="true"></span> Recorded synthetic test <span class="caption-sep">/</span> alpha.6</div>
+          <span id="demo-status" class="sr-only" role="status"></span>
+        </div>
+      </section>
+    </div>
+
+    <section class="run-section" id="run" aria-labelledby="run-heading">
+      <div class="wrap run-grid">
+        <div class="section-copy">
+          <h2 id="run-heading">Run it locally<span class="accent">.</span></h2>
+          <p>Start the server, then set your Resend or Twilio SDK&rsquo;s base URL to a run. No provider account, no hosted service. The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> scripts a <code>429</code>, then a lost acknowledgement.</p>
+          <p class="requirements">Docker · Linux AMD64 or ARM64 containers</p>
+        </div>
+        <div class="command-card">
+          <div class="command-top"><span><span class="terminal-icon" aria-hidden="true">›_</span> Terminal</span><button type="button" id="copy-command" hidden>Copy commands</button></div>
+          <pre tabindex="0" aria-label="Commands to start SleepAPI and install the client"><code id="commands">docker run --rm --name sleepapi \
+  -p 127.0.0.1:3000:3000 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+
+# In your worker's project (Node.js or TypeScript)
+npm install --save-dev @sleepapi/client</code></pre>
+          <p class="expected">Wait for <code>sleepapi listening</code>, then open <code>http://127.0.0.1:3000/health</code>.</p>
+          <span class="sr-only" id="copy-status" role="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <section id="docs" class="wrap docs-section" aria-labelledby="docs-heading">
+      <h2 id="docs-heading">Documentation<span class="accent">.</span></h2>
+      <div class="doc-links">
+        <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Script a rate limit and a lost acknowledgement, then read what the provider received.</span></a>
+        <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Keep your code and change only the official SDK&rsquo;s base URL.</span></a>
+        <a href="guide.html"><strong>Guide</strong><span>Start the server, point a worker at a run, and choose a fault.</span></a>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap footer"><a class="footer-brand" href="#main">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7">v0.1.1-alpha.7 · Docker image and npm client</a></footer>
+</body>
+</html>
