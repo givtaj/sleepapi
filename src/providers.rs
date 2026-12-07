@@ -62,6 +62,7 @@ async fn resend(
     let Json(Object(email)) = payload?;
     require_sender(&email.from)?;
     let message = Message::Email(Email {
+        from: Some(email.from),
         to: email.to.compact(),
         subject: email.subject,
         text: email.text,
@@ -83,35 +84,29 @@ async fn resend(
 }
 
 /// The Twilio Messages create form, read as ordered pairs because `MediaUrl`
-/// repeats. Other parameters (StatusCallback, ContentSid, ...) are ignored.
+/// repeats. Other parameters (StatusCallback, ContentVariables, ...) are ignored.
+#[derive(Default)]
 struct TwilioSms {
-    sender: Option<String>,
+    from: Option<String>,
+    messaging_service_sid: Option<String>,
     to: Option<String>,
     body: Option<String>,
     media_urls: Vec<String>,
-    content: bool,
+    content_sid: Option<String>,
 }
 
 impl TwilioSms {
     fn parse(pairs: Vec<(String, String)>) -> Result<Self, ApiError> {
-        let mut sms = TwilioSms {
-            sender: None,
-            to: None,
-            body: None,
-            media_urls: Vec::new(),
-            content: false,
-        };
+        let mut sms = TwilioSms::default();
         for (name, value) in pairs {
             let slot = match name.as_str() {
-                "From" | "MessagingServiceSid" => &mut sms.sender,
+                "From" => &mut sms.from,
+                "MessagingServiceSid" => &mut sms.messaging_service_sid,
                 "To" => &mut sms.to,
                 "Body" => &mut sms.body,
+                "ContentSid" => &mut sms.content_sid,
                 "MediaUrl" => {
                     sms.media_urls.push(value);
-                    continue;
-                }
-                "ContentSid" => {
-                    sms.content = true;
                     continue;
                 }
                 _ => continue,
@@ -158,21 +153,28 @@ async fn twilio(
         .await
         .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
     let sms = TwilioSms::parse(pairs)?;
-    require_sender(sms.sender.as_deref().unwrap_or_default())?;
+    let sender = [&sms.from, &sms.messaging_service_sid]
+        .into_iter()
+        .flatten()
+        .find(|sender| !sender.trim().is_empty());
+    require_sender(sender.map_or("", String::as_str))?;
     let to = sms
         .to
         .filter(|to| !to.trim().is_empty())
         .ok_or_else(|| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "To is required"))?;
-    if sms.body.is_none() && sms.media_urls.is_empty() && !sms.content {
+    if sms.body.is_none() && sms.media_urls.is_empty() && sms.content_sid.is_none() {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
             "Body, MediaUrl or ContentSid is required",
         ));
     }
     let message = Message::Sms(Sms {
+        from: sms.from,
+        messaging_service_sid: sms.messaging_service_sid,
         to,
         text: sms.body,
         media_urls: sms.media_urls,
+        content_sid: sms.content_sid,
     });
     execute_attempt(
         state,

@@ -16,6 +16,10 @@ export interface RunConfig {
 }
 
 export interface Sms {
+  /** Captured from provider sends. */
+  from?: string;
+  messaging_service_sid?: string;
+  content_sid?: string;
   to: string;
   text?: string;
   /** Captured from a Twilio `MediaUrl` or a native `media_urls` list. */
@@ -26,6 +30,8 @@ export interface Sms {
 export type Recipients = string | string[];
 
 export interface Email {
+  /** Captured from provider sends. */
+  from?: string;
   to: Recipients;
   subject: string;
   /** At least one of `text` and `html` is present. */

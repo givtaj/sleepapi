@@ -151,6 +151,8 @@ impl Recipients {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Email {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
     pub(crate) to: Recipients,
     pub(crate) subject: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -168,11 +170,17 @@ pub(crate) struct Email {
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Sms {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) messaging_service_sid: Option<String>,
     pub(crate) to: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) text: Option<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) media_urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) content_sid: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -199,14 +207,16 @@ impl Message {
                 }
                 email.text.is_none() && email.html.is_none()
             }
-            Message::Sms(sms) => sms.text.is_none() && sms.media_urls.is_empty(),
+            Message::Sms(sms) => {
+                sms.text.is_none() && sms.media_urls.is_empty() && sms.content_sid.is_none()
+            }
         };
         if missing {
             return Err(ApiError::new(
                 StatusCode::UNPROCESSABLE_ENTITY,
                 match self {
                     Message::Email(_) => "an email requires text or html",
-                    Message::Sms(_) => "an SMS requires text or a media URL",
+                    Message::Sms(_) => "an SMS requires text, a media URL or a content SID",
                 },
             ));
         }
@@ -336,6 +346,7 @@ pub(crate) fn routes() -> Router<AppState> {
         // A base URL for an unmodified HTTP client: any path, method, query, or
         // body below it is one attempt. The generation is a number or `latest`.
         .route("/runs/{run_id}/http/{generation}", passthrough_route())
+        .route("/runs/{run_id}/http/{generation}/", passthrough_route())
         .route(
             "/runs/{run_id}/http/{generation}/{*path}",
             passthrough_route(),

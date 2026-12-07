@@ -172,3 +172,20 @@ async fn invalid_requests_consume_no_step() {
     .await;
     assert_eq!(receipts["receipts"], json!([]));
 }
+
+#[tokio::test]
+async fn trailing_slash_and_bare_query_are_attempts() {
+    let app = router(Config::default()).unwrap();
+    let id = create(&app, &[200, 201, 202]).await;
+    for (uri, expected) in [
+        (format!("/runs/{id}/http/1/"), StatusCode::OK),
+        (format!("/runs/{id}/http/latest/"), StatusCode::CREATED),
+        (format!("/runs/{id}/http/1/?x=1"), StatusCode::ACCEPTED),
+    ] {
+        assert_eq!(
+            send(&app, "GET", &uri, "text/plain", "").await.0,
+            expected,
+            "{uri}"
+        );
+    }
+}

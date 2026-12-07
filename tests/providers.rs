@@ -143,8 +143,8 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
     assert_eq!(
         captured["messages"],
         json!([
-            {"attempt":1,"status":200,"channel":"email","message":{"to":"reader@example.test","subject":"test","text":"mail"}},
-            {"attempt":2,"status":201,"channel":"sms","message":{"to":"+2000","text":"Hi + you"}}
+            {"attempt":1,"status":200,"channel":"email","message":{"from":"test@example.test","to":"reader@example.test","subject":"test","text":"mail"}},
+            {"attempt":2,"status":201,"channel":"sms","message":{"from":"+1000","to":"+2000","text":"Hi + you"}}
         ])
     );
 }
@@ -203,10 +203,10 @@ async fn resend_accepts_the_full_send_payload() {
         captured["messages"],
         json!([
             {"attempt":1,"status":200,"channel":"email","message":{
-                "to":["one@example.test","two@example.test"],"subject":"Receipt","html":html,
+                "from":"Acme <sender@example.test>","to":["one@example.test","two@example.test"],"subject":"Receipt","html":html,
                 "cc":"cc@example.test","bcc":"bcc@example.test","reply_to":"reply@example.test"}},
             {"attempt":2,"status":200,"channel":"email","message":{
-                "to":"reader@example.test","subject":"Hi","text":"plain","html":"<p>rich</p>"}}
+                "from":"sender@example.test","to":"reader@example.test","subject":"Hi","text":"plain","html":"<p>rich</p>"}}
         ])
     );
 }
@@ -230,9 +230,10 @@ async fn twilio_accepts_the_full_create_form() {
         captured["messages"],
         json!([
             {"attempt":1,"status":201,"channel":"sms","message":{
-                "to":"+2000","media_urls":["https://example.test/a.png","https://example.test/b.png"]}},
-            {"attempt":2,"status":201,"channel":"sms","message":{"to":"+2000"}},
-            {"attempt":3,"status":201,"channel":"sms","message":{"to":"+2000","text":"hello"}}
+                "messaging_service_sid":"MG1","to":"+2000",
+                "media_urls":["https://example.test/a.png","https://example.test/b.png"]}},
+            {"attempt":2,"status":201,"channel":"sms","message":{"from":"+1000","to":"+2000","content_sid":"HX1"}},
+            {"attempt":3,"status":201,"channel":"sms","message":{"from":"+1000","to":"+2000","text":"hello"}}
         ])
     );
 }
