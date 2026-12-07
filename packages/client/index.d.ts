@@ -17,11 +17,23 @@ export interface RunConfig {
 
 export interface Sms {
   to: string;
-  text: string;
+  text?: string;
+  /** Captured from a Twilio `MediaUrl` or a native `media_urls` list. */
+  media_urls?: string[];
 }
 
-export interface Email extends Sms {
+/** A single address is captured as a string, a list of two or more as an array. */
+export type Recipients = string | string[];
+
+export interface Email {
+  to: Recipients;
   subject: string;
+  /** At least one of `text` and `html` is present. */
+  text?: string;
+  html?: string;
+  cc?: Recipients;
+  bcc?: Recipients;
+  reply_to?: Recipients;
 }
 
 export interface Attempt<C extends "email" | "sms", M> {

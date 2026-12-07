@@ -70,7 +70,13 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         (
             &sms_path,
             FORM,
-            "From=a&To=b&Body=hi&MediaUrl=x",
+            "From=a&From=c&To=b&Body=hi",
+            StatusCode::UNPROCESSABLE_ENTITY,
+        ),
+        (
+            &sms_path,
+            FORM,
+            "To=b&Body=hi",
             StatusCode::UNPROCESSABLE_ENTITY,
         ),
         (
@@ -86,10 +92,12 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
     }
     for invalid in [
         json!({"to":[]}),
-        json!({"to":["a","b"]}),
+        json!({"to":vec!["a@example.test"; 51]}),
         json!({"from":" "}),
         json!({"to":""}),
-        json!({"html":"<p>hi</p>"}),
+        json!({"text":null}),
+        json!({"cc":[""]}),
+        json!({"subject":null}),
     ] {
         let mut payload = email.clone();
         payload
@@ -139,4 +147,141 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
             {"attempt":2,"status":201,"channel":"sms","message":{"to":"+2000","text":"Hi + you"}}
         ])
     );
+}
+
+async fn create_run(app: &Router, statuses: &[u16]) -> String {
+    let steps: Vec<_> = statuses
+        .iter()
+        .map(|status| json!({"status_code":status,"duration_ms":0}))
+        .collect();
+    let (status, run) = request(
+        app,
+        "POST",
+        "/runs",
+        JSON,
+        &json!({ "sequence": steps }).to_string(),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    format!("/runs/{}", run["run_id"].as_str().unwrap())
+}
+
+#[tokio::test]
+async fn resend_accepts_the_full_send_payload() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[200, 200]).await;
+    let path = format!("{base}/providers/1/resend/emails");
+    // An HTML-only message with every documented Resend send field.
+    let html = format!("<p>{}</p>", "x".repeat(20 * 1024));
+    let full = json!({
+        "from": "Acme <sender@example.test>",
+        "to": ["one@example.test", "two@example.test"],
+        "subject": "Receipt",
+        "html": html,
+        "cc": "cc@example.test",
+        "bcc": ["bcc@example.test"],
+        "reply_to": ["reply@example.test"],
+        "headers": {"X-Entity-Ref-ID": "123"},
+        "attachments": [{"filename": "receipt.txt", "content": "aGVsbG8="}],
+        "tags": [{"name": "category", "value": "receipt"}],
+        "scheduled_at": "in 1 min",
+    });
+    let (status, body) = request(&app, "POST", &path, JSON, &full.to_string()).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    let both = json!({
+        "from": "sender@example.test", "to": "reader@example.test",
+        "subject": "Hi", "text": "plain", "html": "<p>rich</p>",
+    });
+    assert_eq!(
+        request(&app, "POST", &path, JSON, &both.to_string())
+            .await
+            .0,
+        StatusCode::OK
+    );
+    let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
+    assert_eq!(
+        captured["messages"],
+        json!([
+            {"attempt":1,"status":200,"channel":"email","message":{
+                "to":["one@example.test","two@example.test"],"subject":"Receipt","html":html,
+                "cc":"cc@example.test","bcc":"bcc@example.test","reply_to":"reply@example.test"}},
+            {"attempt":2,"status":200,"channel":"email","message":{
+                "to":"reader@example.test","subject":"Hi","text":"plain","html":"<p>rich</p>"}}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn twilio_accepts_the_full_create_form() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[201, 201, 201]).await;
+    let path = format!("{base}/providers/1/twilio/2010-04-01/Accounts/ACtest/Messages.json");
+    let mms = "MessagingServiceSid=MG1&To=%2B2000&MediaUrl=https%3A%2F%2Fexample.test%2Fa.png\
+        &MediaUrl=https%3A%2F%2Fexample.test%2Fb.png&StatusCallback=https%3A%2F%2Fexample.test%2Fcb\
+        &ValidityPeriod=600&ShortenUrls=true";
+    let template = "From=%2B1000&To=%2B2000&ContentSid=HX1&ContentVariables=%7B%7D";
+    let text = "From=%2B1000&To=%2B2000&Body=hello&SendAsMms=false";
+    for form in [mms, template, text] {
+        let (status, body) = request(&app, "POST", &path, FORM, form).await;
+        assert_eq!(status, StatusCode::CREATED, "{body}");
+    }
+    let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
+    assert_eq!(
+        captured["messages"],
+        json!([
+            {"attempt":1,"status":201,"channel":"sms","message":{
+                "to":"+2000","media_urls":["https://example.test/a.png","https://example.test/b.png"]}},
+            {"attempt":2,"status":201,"channel":"sms","message":{"to":"+2000"}},
+            {"attempt":3,"status":201,"channel":"sms","message":{"to":"+2000","text":"hello"}}
+        ])
+    );
+}
+
+#[tokio::test]
+async fn provider_body_limit_is_bounded() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[200]).await;
+    let path = format!("{base}/providers/1/resend/emails");
+    let huge = json!({
+        "from":"a@example.test","to":"b@example.test","subject":"s",
+        "html":"x".repeat(300 * 1024),
+    });
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(&path)
+                .header(header::CONTENT_TYPE, JSON)
+                .body(Body::from(huge.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    let (_, run) = request(&app, "GET", &base, JSON, "").await;
+    assert_eq!(run["generation_attempts"], 0);
+}
+
+#[tokio::test]
+async fn native_email_route_accepts_html_and_recipient_lists() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[202, 202]).await;
+    let path = format!("{base}/email");
+    let html = json!({"generation":1,"message":{"to":["a@example.test","b@example.test"],"subject":"s","html":"<p>h</p>"}});
+    assert_eq!(
+        request(&app, "POST", &path, JSON, &html.to_string())
+            .await
+            .0,
+        StatusCode::ACCEPTED
+    );
+    let empty = json!({"generation":1,"message":{"to":"a@example.test","subject":"s"}});
+    assert_eq!(
+        request(&app, "POST", &path, JSON, &empty.to_string())
+            .await
+            .0,
+        StatusCode::UNPROCESSABLE_ENTITY
+    );
+    let (_, run) = request(&app, "GET", &base, JSON, "").await;
+    assert_eq!(run["generation_attempts"], 1);
 }

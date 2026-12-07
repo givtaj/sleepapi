@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Point an unmodified HTTP client at a run. Every request below
+  `/runs/{run_id}/http/{generation}` takes the next step, whatever its method,
+  path, query or body, so the client no longer has to send a `generation` field.
+  Use `latest` as the generation to keep one base URL across resets.
+- Accept the real Resend and Twilio send payloads. Resend sends can use `html`,
+  several recipients, `cc`, `bcc` and `reply_to`; other fields such as headers,
+  attachments and tags are ignored instead of rejected. Twilio sends can use
+  `MessagingServiceSid`, `MediaUrl` and `ContentSid`, and other parameters are
+  ignored. Provider routes accept bodies up to 256 KiB.
 - Submit email and SMS messages to a recovery run, inspect captured content, and test worker retries and lost acknowledgements. The native server also accepts plain-text sends from the Resend and Twilio clients.
 - Use SleepAPI from JavaScript, TypeScript or Rust over HTTP. Rust apps can embed the messaging library directly, and browser or Node tests can load its WebAssembly build. A WASI HTTP component serves the complete-response messaging subset. [Messaging guide](docs/messaging.md)
 

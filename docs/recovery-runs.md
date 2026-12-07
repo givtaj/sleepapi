@@ -95,6 +95,35 @@ The sequence is finite. A fourth attempt against the three-step example receives
 a structured `409` API error; it does not silently repeat the final success.
 Create a new run or reset the existing one to exercise the sequence again.
 
+## Point an unmodified client at a run
+
+Current source also serves each run under a base URL that any HTTP client can
+use without a request body. Configure the client's base URL as:
+
+```text
+http://127.0.0.1:3000/runs/{run_id}/http/{generation}
+```
+
+Every `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` to that URL, or to any
+path below it, is one attempt. SleepAPI ignores the client's own path, query,
+headers and body, so a client that calls `{base}/v1/orders?id=7` gets the same
+step it would get from `/attempts`. Browser preflight (`OPTIONS`) requests are
+not attempts.
+
+The generation in the path works like the one in an `/attempts` body: after a
+reset, a request to the old generation receives `409` and consumes nothing. To
+keep one base URL across resets, for example in an environment variable read
+once at startup, use `latest` instead of a number. A `latest` request always
+uses the generation that is current when it is admitted.
+
+```sh
+BASE="http://127.0.0.1:3000/runs/${RUN_ID}/http/latest"
+curl -i -sS "$BASE/v1/orders?id=7" -X POST -H 'Content-Type: application/json' -d '{"item":1}'
+```
+
+Check for the `run_base_url` capability in [`/metadata`](server-metadata.md)
+before relying on this route.
+
 ## Inspect and reset
 
 ```sh

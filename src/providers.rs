@@ -1,8 +1,12 @@
-//! Text-only send operations for applications using the Resend or Twilio SDK.
+//! Send operations for applications using the Resend or Twilio SDK.
+//!
+//! Each route accepts the provider's documented send payload. Fields SleepAPI
+//! does not capture, such as attachments, tags or status callbacks, are ignored
+//! so that a real integration's request is not rejected.
 use axum::{
     Form, Json, Router,
     extract::{
-        FromRequest, Path, Request, State,
+        DefaultBodyLimit, FromRequest, Path, Request, State,
         rejection::{JsonRejection, PathRejection},
     },
     http::{HeaderValue, StatusCode, Version, header},
@@ -14,8 +18,11 @@ use serde::Deserialize;
 use crate::{
     AppState, Object,
     error::ApiError,
-    runs::{Connection, Email, Message, Sms, execute_attempt},
+    runs::{Connection, Email, Message, Recipients, Sms, execute_attempt},
 };
+
+/// Provider payloads carry HTML bodies and small inline attachments.
+const MAX_PROVIDER_BODY_BYTES: usize = 256 * 1024;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -27,22 +34,21 @@ pub(crate) fn routes() -> Router<AppState> {
             "/runs/{id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json",
             post(twilio),
         )
+        .layer(DefaultBodyLimit::max(MAX_PROVIDER_BODY_BYTES))
 }
 
+/// The Resend `POST /emails` body. Unlisted fields (headers, attachments, tags,
+/// scheduled_at, and so on) are accepted and ignored.
 #[derive(Deserialize)]
-#[serde(untagged)]
-enum Recipient {
-    Single(String),
-    List([String; 1]),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
 struct ResendEmail {
     from: String,
-    to: Recipient,
+    to: Recipients,
     subject: String,
-    text: String,
+    text: Option<String>,
+    html: Option<String>,
+    cc: Option<Recipients>,
+    bcc: Option<Recipients>,
+    reply_to: Option<Recipients>,
 }
 
 async fn resend(
@@ -54,24 +60,71 @@ async fn resend(
 ) -> Result<Response, ApiError> {
     let Path((id, generation)) = path.map_err(invalid_path)?;
     let Json(Object(email)) = payload?;
-    let to = match email.to {
-        Recipient::Single(to) | Recipient::List([to]) => to,
-    };
-    require_addresses(&email.from, &to)?;
+    require_sender(&email.from)?;
     let message = Message::Email(Email {
-        to,
+        to: email.to.compact(),
         subject: email.subject,
         text: email.text,
+        html: email.html,
+        cc: email.cc.map(Recipients::compact),
+        bcc: email.bcc.map(Recipients::compact),
+        reply_to: email.reply_to.map(Recipients::compact),
     });
-    execute_attempt(state, id, version, connection, generation, Some(message)).await
+    message.validate()?;
+    execute_attempt(
+        state,
+        id,
+        version,
+        connection,
+        Some(generation),
+        Some(message),
+    )
+    .await
 }
 
-#[derive(Deserialize)]
-#[serde(rename_all = "PascalCase", deny_unknown_fields)]
+/// The Twilio Messages create form, read as ordered pairs because `MediaUrl`
+/// repeats. Other parameters (StatusCallback, ContentSid, ...) are ignored.
 struct TwilioSms {
-    from: String,
-    to: String,
-    body: String,
+    sender: Option<String>,
+    to: Option<String>,
+    body: Option<String>,
+    media_urls: Vec<String>,
+    content: bool,
+}
+
+impl TwilioSms {
+    fn parse(pairs: Vec<(String, String)>) -> Result<Self, ApiError> {
+        let mut sms = TwilioSms {
+            sender: None,
+            to: None,
+            body: None,
+            media_urls: Vec::new(),
+            content: false,
+        };
+        for (name, value) in pairs {
+            let slot = match name.as_str() {
+                "From" | "MessagingServiceSid" => &mut sms.sender,
+                "To" => &mut sms.to,
+                "Body" => &mut sms.body,
+                "MediaUrl" => {
+                    sms.media_urls.push(value);
+                    continue;
+                }
+                "ContentSid" => {
+                    sms.content = true;
+                    continue;
+                }
+                _ => continue,
+            };
+            if slot.replace(value).is_some() {
+                return Err(ApiError::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    format!("{name} must appear at most once"),
+                ));
+            }
+        }
+        Ok(sms)
+    }
 }
 
 async fn twilio(
@@ -101,26 +154,46 @@ async fn twilio(
         header::CONTENT_TYPE,
         HeaderValue::from_static("application/x-www-form-urlencoded"),
     );
-    let Form(sms) = Form::<TwilioSms>::from_request(request, &state)
+    let Form(pairs) = Form::<Vec<(String, String)>>::from_request(request, &state)
         .await
         .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
-    require_addresses(&sms.from, &sms.to)?;
+    let sms = TwilioSms::parse(pairs)?;
+    require_sender(sms.sender.as_deref().unwrap_or_default())?;
+    let to = sms
+        .to
+        .filter(|to| !to.trim().is_empty())
+        .ok_or_else(|| ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "To is required"))?;
+    if sms.body.is_none() && sms.media_urls.is_empty() && !sms.content {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "Body, MediaUrl or ContentSid is required",
+        ));
+    }
     let message = Message::Sms(Sms {
-        to: sms.to,
+        to,
         text: sms.body,
+        media_urls: sms.media_urls,
     });
-    execute_attempt(state, id, version, connection, generation, Some(message)).await
+    execute_attempt(
+        state,
+        id,
+        version,
+        connection,
+        Some(generation),
+        Some(message),
+    )
+    .await
 }
 
 fn invalid_path(error: PathRejection) -> ApiError {
     ApiError::new(error.status(), error.body_text())
 }
 
-fn require_addresses(from: &str, to: &str) -> Result<(), ApiError> {
-    if from.trim().is_empty() || to.trim().is_empty() {
+fn require_sender(from: &str) -> Result<(), ApiError> {
+    if from.trim().is_empty() {
         return Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
-            "a sender and one recipient are required",
+            "a sender is required",
         ));
     }
     Ok(())

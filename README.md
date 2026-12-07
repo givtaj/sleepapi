@@ -29,8 +29,11 @@ accepting the email and dropping the reply. [Run the Node.js and React examples]
 
 In this quickstart the client sends `POST /runs/{run_id}/attempts` with the run's current
 generation in a JSON object, such as `{"generation":1}`. To exercise an existing
-client's retry policy, its request builder must be able to send that method,
-path, and body. The [Python retry-client example](docs/client-acceptance.md)
+client without changing how it builds requests, set its base URL to
+`http://127.0.0.1:3000/runs/{run_id}/http/{generation}` instead. Each request
+below that URL takes the next step, whatever its method, path, query or body.
+See [point an unmodified client at a run](docs/recovery-runs.md#point-an-unmodified-client-at-a-run).
+The [Python retry-client example](docs/client-acceptance.md)
 compares the responses the client received with the server's receipts.
 
 This example creates a run, sends three requests, then resets and replays the
