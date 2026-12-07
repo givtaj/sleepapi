@@ -86,13 +86,13 @@ jobs:
       - name: Show the package contents without publishing
         if: steps.release.outputs.publish != 'true'
         working-directory: source/packages/client
-        run: npm publish --dry-run --provenance=false --tag ci
+        run: npm publish --dry-run --tag ci
       - name: Publish with provenance
         if: steps.release.outputs.publish == 'true'
         working-directory: source/packages/client
         env:
           DIST_TAG: ${{ steps.tag.outputs.tag }}
         run: |
-          npm publish --access public --tag "$DIST_TAG"
+          npm publish --access public --provenance --tag "$DIST_TAG"
           printf 'Published `@sleepapi/client@%s` with dist-tag `%s`.\n' \
             "${{ steps.release.outputs.version }}" "$DIST_TAG" >> "$GITHUB_STEP_SUMMARY"

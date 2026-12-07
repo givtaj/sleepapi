@@ -11,7 +11,7 @@ release/source-access verification.
 Releases publish a GHCR image and the npm client; see
 [distribution scope](#distribution-scope).
 
-The README quickstart runs the alpha.6 image once it is published. The immutable tagged
+The README quickstart now builds the verified alpha.6 tag. The immutable tagged
 docs retain the preparation-time candidate wording and alpha.5 pin; this later
 completion record on main does not move that tag. The earlier
 [alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
@@ -47,12 +47,16 @@ Do these once, before the first release that uses the workflows.
 
 - **GHCR:** the `givtaj/sleepapi` package is already public from alpha.4. The
   workflow fails before publishing a version if staging images are not
-  anonymously readable. To publish an existing release, dispatch
-  `Container images` from main with its tag, for example `v0.1.1-alpha.6`.
+  anonymously readable. The first image is planned for alpha.7, because the
+  README quickstart uses email routes that alpha.6 lacks. Switch the quickstart
+  to `docker run ghcr.io/givtaj/sleepapi:<version>` only after that image is
+  published. To publish an existing release later, dispatch `Container images`
+  from main with its tag.
 - **npm:** create the `sleepapi` npm organization so the `@sleepapi` scope
   exists. npm cannot configure a trusted publisher for a package that does not
   exist yet, so publish the first client version by hand from a release checkout
-  (`npm publish --access public` in `packages/client`). Then, in the package's
+  (`npm publish --access public --provenance=false` in `packages/client`; npm
+  can only generate provenance inside a supported CI runner). Then, in the package's
   settings on npmjs.com, add a trusted publisher: GitHub Actions, repository
   `givtaj/sleepapi`, workflow `npm-client.yml`. Later releases need no token.
 

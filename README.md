@@ -12,9 +12,9 @@ repeatable local scenarios. SleepAPI lets you:
 - Return exact response bodies or simulate dropped connections and truncated responses.
 
 SleepAPI is built with Rust, Axum, and Tokio. It runs locally with no external
-provider or hosted service. Each release ships a multi-architecture image at
-`ghcr.io/givtaj/sleepapi`, its source and a Dockerfile. The quickstart uses
-**v0.1.1-alpha.6**. See the
+provider or hosted service. SleepAPI ships **source plus a Dockerfile**; build
+the image locally using Docker's configured default platform. The quickstart
+uses the published **v0.1.1-alpha.6** source. See the
 [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6).
 
 Testing a notification worker? Current source includes a JavaScript/TypeScript SDK,
@@ -35,17 +35,24 @@ compares the responses the client received with the server's receipts.
 
 This example creates a run, sends three requests, then resets and replays the
 sequence. Use a POSIX shell (macOS/Linux, WSL, or Git Bash) with Git, `curl`,
-and `jq` installed, and Docker running in Linux-container mode.
+and `jq` installed, and Docker running in Linux-container mode. Docker compiles
+the Rust server during the build.
 
 ### 1. Start SleepAPI
 
-In one terminal, start the published image for Linux AMD64 or ARM64:
+In one terminal, clone the released source, build its Dockerfile, and start the
+server. The build uses your Docker platform defaults; no `--platform` override
+is required:
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.6
+git clone --branch v0.1.1-alpha.6 --depth 1 https://github.com/givtaj/sleepapi.git sleepapi-alpha6
+cd sleepapi-alpha6
+docker build -t sleepapi:0.1.1-alpha.6 .
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:0.1.1-alpha.6
 ```
 
-Wait for `sleepapi listening` before continuing. You can also [build the current source](#build-the-current-source)
+The first build downloads base images and Rust dependencies. Wait for
+`sleepapi listening` before continuing. You can also [build the current source](#build-the-current-source)
 or [run with Rust](#run-with-rust).
 
 ### 2. Get two failures followed by success
@@ -155,7 +162,9 @@ network access to download base images
 and Rust dependencies. The Rust compiler stays in the build stage, outside the
 runtime image.
 
-For a prebuilt, version-pinned image, use the [quickstart](#1-start-sleepapi).
+For a version-pinned build, use the [quickstart](#1-start-sleepapi).
+From alpha.7 on, each release also publishes a prebuilt Linux AMD64/ARM64 image at
+`ghcr.io/givtaj/sleepapi`.
 
 ### Configure and stop the container
 

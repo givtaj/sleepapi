@@ -39,7 +39,6 @@
     "test": "node --test test/client.test.mjs"
   },
   "publishConfig": {
-    "access": "public",
-    "provenance": true
+    "access": "public"
   }
 }
