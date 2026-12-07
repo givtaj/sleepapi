@@ -166,3 +166,6 @@ h1 em { font: italic 1.14em/.78 "Instrument Serif", Georgia, serif; color: var(-
   .ticket { width: 96%; padding-inline: 14px; }
   .observations { font-size: .74rem; }
 }
+
+.section-copy p a { text-decoration: underline; text-underline-offset: .2em; }
+.section-copy p a:hover { color: var(--accent); }

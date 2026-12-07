@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f5">
-  <meta name="description" content="Run SleepAPI locally, try a rate-limited response, and interpret the receipts from two HTTP workers that lost their replies.">
+  <meta name="description" content="Start SleepAPI with Docker, point a Resend, Twilio or plain HTTP worker at a run, and read the receipts after a lost reply.">
   <title>Developer guide · SleepAPI</title>
   <link rel="icon" type="image/webp" href="frog.webp">
   <link rel="stylesheet" href="styles.css">
@@ -43,47 +43,53 @@
   <main class="wrap guide" id="main">
     <nav aria-label="Guide contents">
       <a href="#getting-started">Getting started</a>
-      <a href="#lost-replies">Fixtures and lost replies</a>
-      <a href="#evidence">Release evidence</a>
+      <a href="#your-worker">Point your worker at a run</a>
+      <a href="#lost-replies">Lost replies</a>
+      <a href="#evidence">About the recorded demo</a>
     </nav>
     <article>
       <h1>Developer guide</h1>
       <section id="getting-started" aria-labelledby="start-heading">
         <h2 id="start-heading">Getting started</h2>
-        <p>Download and extract the <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6">alpha.6 source</a>. In the directory containing <code>Cargo.toml</code> and <code>Dockerfile</code>, choose one way to start the server.</p>
-        <h3>With Rust 1.94 or newer</h3>
-        <div class="command-card"><pre tabindex="0" aria-label="Start with Rust"><code>cargo run --locked</code></pre></div>
-        <h3>With Docker</h3>
-        <div class="command-card"><pre tabindex="0" aria-label="Build and start with Docker"><code>docker build -t sleepapi:local .
-docker run --rm --name sleepapi \
-  -p 127.0.0.1:3000:3000 sleepapi:local</code></pre></div>
-        <h3>Send a request</h3>
-        <p>Wait for <code>sleepapi listening</code>. In a second terminal, ask the server to simulate a rate-limited provider.</p>
-        <div class="command-card"><pre tabindex="0" aria-label="Request a rate-limited response"><code>curl -si http://127.0.0.1:3000/sleep/tokio \
-  -H 'Content-Type: application/json' \
-  -d '{"scenario":"rate_limited"}'</code></pre></div>
-        <p>Look for HTTP <code>429</code>, a <code>Retry-After</code> header of <code>1</code> second, and <code>"simulated":true</code> in the body. Repeating this request produces another <code>429</code>.</p>
-        <p>To stop a native server, press Ctrl-C in its terminal. For Docker, run <code>docker stop --timeout 7 sleepapi</code> in the second terminal.</p>
+        <p>You need Docker running Linux containers (AMD64 or ARM64). Nothing leaves your machine, and there is no provider account or hosted service.</p>
+        <div class="command-card"><pre tabindex="0" aria-label="Start with Docker"><code>docker run --rm --name sleepapi \
+  -p 127.0.0.1:3000:3000 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7</code></pre></div>
+        <p>Wait for <code>sleepapi listening</code>. Then follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">quickstart</a>: it creates a run that replies <code>429</code> and then accepts a message and drops the reply, sends the same email twice, and reads back what the simulated provider received. Stop the server with <code>docker stop --timeout 7 sleepapi</code>.</p>
+        <p>To build from source instead, clone the repository and run <code>cargo run --locked --bin sleepapi</code> with Rust 1.94 or newer.</p>
+      </section>
+      <section id="your-worker" aria-labelledby="worker-heading">
+        <h2 id="worker-heading">Point your worker at a run</h2>
+        <p>A run is one test&rsquo;s scripted sequence of provider replies. Choose the way in that matches your worker.</p>
+        <ul>
+          <li><strong>Resend or Twilio SDK.</strong> Install <code>@sleepapi/client</code>, create a run, and set the official SDK&rsquo;s base URL to it. Your sending code stays unchanged. See the <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK example</a>.</li>
+          <li><strong>Node.js, TypeScript or Rust.</strong> Use the bundled clients described in the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/messaging.md">messaging guide</a>.</li>
+          <li><strong>Any other HTTP client.</strong> Set its base URL to <code>http://127.0.0.1:3000/runs/{run_id}/http/latest</code>. Every request below that URL takes the next scripted step, whatever its method, path or body. See <a href="https://github.com/givtaj/sleepapi/blob/main/docs/recovery-runs.md#point-an-unmodified-client-at-a-run">recovery runs</a>.</li>
+        </ul>
+        <div class="command-card"><pre tabindex="0" aria-label="Install the client and point the SDKs at a run"><code>npm install --save-dev @sleepapi/client
+
+// inside withRun(...), per the SDK example
+new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") })
+messaging.api.baseUrl = run.providerBaseUrl("twilio")</code></pre></div>
+        <p>Afterwards, assert on the captured messages (<code>GET /runs/{run_id}/messages</code>) and attempt receipts (<code>GET /runs/{run_id}/receipts</code>) from your test suite.</p>
       </section>
       <section id="lost-replies" aria-labelledby="fault-heading">
-        <h2 id="fault-heading">Fixtures and lost replies</h2>
+        <h2 id="fault-heading">Lost replies</h2>
         <p>A recovery run gives one test a sequence of responses. A step can specify exact UTF-8 response text in <code>fixture.body</code> or inject a transport fault. To check how a worker handles an ambiguous result, try two faults over direct HTTP/1.1.</p>
         <ul>
-          <li><code>connection_drop</code> closes the connection before the final response headers. On alpha.6, the attempt receipt records <code>provider_accepted: false</code>.</li>
+          <li><code>connection_drop</code> closes the connection before the final response headers. The attempt receipt records <code>provider_accepted: false</code>.</li>
           <li><code>accept_then_drop</code> records simulated acceptance, then closes the connection before those headers. The receipt records <code>provider_accepted: true</code>.</li>
         </ul>
         <p>The worker sees a missing reply in both cases. When testing your own client, capture its sends and final decision. Compare those observations with the simulator’s record for the same run, generation, and attempt.</p>
         <p>Each run retains its latest 32 attempts in memory. Reset, expiry, deletion, or restarting SleepAPI can remove the evidence. A missing receipt leaves acceptance unknown. For the restart test, keep SleepAPI running and restart only the worker.</p>
-        <p><a href="index.html#demo">Replay the two recorded cases</a> or <a href="index.html#run">run the verifier locally</a>.</p>
+        <p><a href="index.html#demo">Replay the two recorded cases</a>, or read the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/response-fixtures.md#transport-faults">fault reference</a>.</p>
       </section>
       <section id="evidence" aria-labelledby="evidence-heading">
-        <h2 id="evidence-heading">Release evidence</h2>
-        <p>In the tagged alpha.6 test, the synthetic worker received zero response bytes in both cases. Across three polls after restart, it sent once more after <code>connection_drop</code> and zero times after <code>accept_then_drop</code>.</p>
-        <p>In the <a href="lost-reply.json">recorded JSON report</a>, open <code>installed.cases</code>. For each case, compare <code>initial_worker.send.response_bytes</code> with the first receipt in <code>receipts_before_restart.receipts</code>. The <code>restarted_worker.polls</code> entries show the decision at each poll and include <code>send</code> when the worker sent another request.</p>
-        <p>Both test runs were deleted and the simulator exited successfully. The <a href="https://github.com/givtaj/sleepapi/tree/5da41d8ba36b9742c924735b236d4089ba592308/docs/release-evidence/2026-11-25-alpha6">source verification record</a> identifies the exact tag, platforms, and build checks.</p>
+        <h2 id="evidence-heading">About the recorded demo</h2>
+        <p>The homepage demo replays a synthetic worker test recorded on alpha.6. The worker received zero response bytes in both cases. Across three polls after restart, it sent once more after <code>connection_drop</code> and zero times after <code>accept_then_drop</code>. The <a href="lost-reply.json">recorded JSON report</a> and the <a href="https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md">verification record</a> have the details.</p>
       </section>
     </article>
   </main>
-  <footer class="wrap footer"><a class="footer-brand" href="index.html">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6">v0.1.1-alpha.6 source release</a></footer>
+  <footer class="wrap footer"><a class="footer-brand" href="index.html">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7">v0.1.1-alpha.7 · Docker image and npm client</a></footer>
 </body>
 </html>

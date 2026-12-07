@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f5">
-  <meta name="description" content="Test how your HTTP worker recovers when a provider's reply disappears. Replay two recorded failures, inspect the receipts, and run SleepAPI locally.">
+  <meta name="description" content="Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs. One docker run to start.">
   <title>SleepAPI · Would your worker send it twice?</title>
   <link rel="icon" type="image/webp" href="frog.webp">
   <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -28,9 +28,9 @@
   <main id="main">
     <div class="wrap hero">
       <section class="intro" aria-labelledby="headline">
-        <p class="category"><span class="signal" aria-hidden="true"></span> HTTP failure simulator</p>
+        <p class="category"><span class="signal" aria-hidden="true"></span> Local stand-in for Resend and Twilio</p>
         <h1 id="headline">Would your<br class="wide-break"> worker<br class="narrow-break"> send<br class="wide-break"> it <em>twice?</em></h1>
-        <p class="lede">The request went out. The reply never came back. Test what your worker does next with a repeatable, local HTTP simulator.</p>
+        <p class="lede">The provider accepted your email or SMS, then the reply never came back. Point your worker at SleepAPI instead of Resend or Twilio, script the failure, and check what it did next.</p>
         <div class="hero-actions">
           <a class="action primary" data-replay href="#demo"><span class="play-icon" aria-hidden="true"></span>Replay the demo</a>
           <a class="action secondary" href="#run"><span class="terminal-icon" aria-hidden="true">›_</span>Run locally</a>
@@ -66,18 +66,18 @@
       <div class="wrap run-grid">
         <div class="section-copy">
           <h2 id="run-heading">Run it locally<span class="accent">.</span></h2>
-          <p>Reproduce both lost replies on your machine. The verifier starts its own server, restarts the sample worker, and checks its receipts.</p>
-          <p class="requirements">Git · Rust 1.94+ · Python 3.9+</p>
+          <p>Start the server, then set your Resend or Twilio SDK&rsquo;s base URL to a run. No provider account, no hosted service. The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> scripts a <code>429</code>, then a lost acknowledgement.</p>
+          <p class="requirements">Docker · Linux AMD64 or ARM64 containers</p>
         </div>
         <div class="command-card">
           <div class="command-top"><span><span class="terminal-icon" aria-hidden="true">›_</span> Terminal</span><button type="button" id="copy-command" hidden>Copy commands</button></div>
-          <pre tabindex="0" aria-label="Commands to reproduce the lost-reply test"><code id="commands">git clone --branch v0.1.1-alpha.6 --depth 1 \
-  https://github.com/givtaj/sleepapi.git
-cd sleepapi
-cargo build --locked --bin sleepapi
-python3 scripts/verify-lost-reply.py \
-  --installed-binary target/debug/sleepapi</code></pre>
-          <p class="expected">Look for <code>"passed": true</code> in the JSON report.</p>
+          <pre tabindex="0" aria-label="Commands to start SleepAPI and install the client"><code id="commands">docker run --rm --name sleepapi \
+  -p 127.0.0.1:3000:3000 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+
+# In your worker's project (Node.js or TypeScript)
+npm install --save-dev @sleepapi/client</code></pre>
+          <p class="expected">Wait for <code>sleepapi listening</code>, then open <code>http://127.0.0.1:3000/health</code>.</p>
           <span class="sr-only" id="copy-status" role="status"></span>
         </div>
       </div>
@@ -86,12 +86,12 @@ python3 scripts/verify-lost-reply.py \
     <section id="docs" class="wrap docs-section" aria-labelledby="docs-heading">
       <h2 id="docs-heading">Documentation<span class="accent">.</span></h2>
       <div class="doc-links">
-        <a href="guide.html#getting-started"><strong>Getting started</strong><span>Start the API with Rust or Docker and send your first requests.</span></a>
-        <a href="guide.html#lost-replies"><strong>Lost replies</strong><span>Choose a fault and read what the simulator recorded.</span></a>
-        <a href="guide.html#evidence"><strong>Release evidence</strong><span>Inspect both recorded test runs and their receipts.</span></a>
+        <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Script a rate limit and a lost acknowledgement, then read what the provider received.</span></a>
+        <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Keep your code and change only the official SDK&rsquo;s base URL.</span></a>
+        <a href="guide.html"><strong>Guide</strong><span>Start the server, point a worker at a run, and choose a fault.</span></a>
       </div>
     </section>
   </main>
-  <footer class="wrap footer"><a class="footer-brand" href="#main">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6">v0.1.1-alpha.6 source release</a></footer>
+  <footer class="wrap footer"><a class="footer-brand" href="#main">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7">v0.1.1-alpha.7 · Docker image and npm client</a></footer>
 </body>
 </html>

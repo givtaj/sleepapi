@@ -2,7 +2,7 @@
   const demo = document.getElementById("demo");
   if (!demo) return;
 
-  // Recorded by the alpha.6 worker in docs/release-evidence/2026-11-25-alpha6/lost-reply.json.
+  // Recorded by the alpha.6 worker in docs/release-evidence/2026-11-25-alpha6/lost-reply.json (evidence branch).
   const cases = {
     accept_then_drop: { run: "run-2", accepted: true, sends: 0, decision: "Suppressed duplicate" },
     connection_drop: { run: "run-1", accepted: false, sends: 1, decision: "Retried once" }

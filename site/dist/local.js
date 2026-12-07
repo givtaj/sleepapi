@@ -7,7 +7,7 @@
     try {
       await navigator.clipboard.writeText(commands.textContent);
       button.textContent = "Copied";
-      status.textContent = "Local run commands copied.";
+      status.textContent = "Commands copied.";
     } catch {
       const range = document.createRange();
       range.selectNodeContents(commands);
