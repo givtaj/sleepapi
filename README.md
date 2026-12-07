@@ -31,23 +31,18 @@ HTTP. Everything runs on your machine with no provider account or hosted service
 
 ## Quickstart: a lost acknowledgement
 
-The messaging features are on `main` and not yet in a tagged release, so this
-builds the current source. You need Git, `curl` and `jq` in a POSIX shell
-(macOS/Linux, WSL or Git Bash), plus either Docker in Linux-container mode or
-Rust 1.94 or newer.
+You need Docker in Linux-container mode, plus `curl` and `jq` in a POSIX shell
+(macOS/Linux, WSL or Git Bash).
 
 ### 1. Start SleepAPI
 
 ```sh
-git clone https://github.com/givtaj/sleepapi.git
-cd sleepapi
-docker build -t sleepapi:dev .
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:dev
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
 ```
 
-With Rust instead of Docker, run `cargo run --locked --bin sleepapi`. Wait for
-`sleepapi listening` before continuing. The first build downloads base images
-and Rust dependencies.
+Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
+and ARM64 hosts. To build from source instead, see [Run with Docker](#run-with-docker)
+or run `cargo run --locked --bin sleepapi` from a checkout with Rust 1.94 or newer.
 
 ### 2. Script the provider: rate limit, then accept and drop the reply
 
@@ -555,11 +550,11 @@ and server startup/shutdown (`src/main.rs`).
 
 ## Project status
 
-The latest tagged release is
-[v0.1.1-alpha.6](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6),
-distributed as source plus a Dockerfile. It includes recovery runs, response
-fixtures and the `accept_then_drop` fault, but not the email/SMS routes or the
-Resend and Twilio adapters used in the quickstart, which are on `main` only.
+The latest release is
+[v0.1.1-alpha.7](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7),
+published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
+It is the first to include the email/SMS routes and the Resend and Twilio
+adapters used in the quickstart.
 Release dates, verified commits and CI records are in the [changelog](CHANGELOG.md).
 
 Current focus is the notification-worker use case above. These parts are frozen:
