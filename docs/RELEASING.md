@@ -8,8 +8,8 @@ Its [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha
 record the immutable source commit, exact-commit CI, fresh tagged-source
 Docker and native installation, both lost-reply restart controls, and anonymous
 release/source-access verification.
-Distribution is source plus a Dockerfile for local builds using Docker's
-defaults; Docker image publication is disabled.
+Releases publish a GHCR image and the npm client; see
+[distribution scope](#distribution-scope).
 
 The README quickstart now builds the verified alpha.6 tag. The immutable tagged
 docs retain the preparation-time candidate wording and alpha.5 pin; this later
@@ -19,21 +19,46 @@ remains available unchanged; its source does not include `/metadata`.
 
 ## Distribution scope
 
-Ship a GitHub source release containing the Rust application, lockfile, Dockerfile,
-tests, and documentation. Users build their own image with `docker build` using
-their machine's Docker defaults; installation commands do not override the
-platform. Linux AMD64 and ARM64 containers are tested. Use Docker Engine on
-Linux or Docker Desktop in Linux-container mode on macOS and Windows. A native
-Rust build requires Rust 1.94 or newer.
+Each GitHub release ships the source and Dockerfile, a multi-architecture image
+at `ghcr.io/givtaj/sleepapi`, and the `@sleepapi/client` npm package. Publishing
+the release on GitHub starts both publication workflows. Neither runs from a
+tag alone, and both refuse a release whose commit lacks a successful main CI run
+with all four required jobs.
 
-Linux CI builds and tests containers without publishing them. There is no
-container-registry publication workflow; source releases do not publish images.
-Prebuilt registry images, native binary downloads,
-crates.io publication, and native macOS/Windows CI remain outside this track.
+[`container-images.yml`](../.github/workflows/container-images.yml) builds the
+exact release commit natively on Linux AMD64 and ARM64, runs the Docker smoke
+test on each image before pushing, publishes the version tag as one index, then
+pulls it anonymously on both architectures and smokes it again. It never
+rewrites an existing version tag. `latest` moves only when the release is the
+newest published version, so rebuilding an older tag cannot move it back.
 
-Previously published alpha.4 source and image evidence remains historical.
-Removing the publication workflow here does not change old tags, their files,
-or existing registry artifacts. Do not republish an old tag to apply this policy.
+[`npm-client.yml`](../.github/workflows/npm-client.yml) tests the client at the
+release commit and publishes it with npm trusted publishing and provenance. The
+client version must equal the `Cargo.toml` version, so bump both when preparing
+a release. Rebuilding an older tag publishes under the `backfill` dist-tag
+rather than `latest`.
+
+Native binary downloads, crates.io publication, and native macOS/Windows CI
+remain outside this track. A native Rust build requires Rust 1.94 or newer.
+
+### One-time registry setup
+
+Do these once, before the first release that uses the workflows.
+
+- **GHCR:** the `givtaj/sleepapi` package is already public from alpha.4. The
+  workflow fails before publishing a version if staging images are not
+  anonymously readable. The first image is planned for alpha.7, because the
+  README quickstart uses email routes that alpha.6 lacks. Switch the quickstart
+  to `docker run ghcr.io/givtaj/sleepapi:<version>` only after that image is
+  published. To publish an existing release later, dispatch `Container images`
+  from main with its tag.
+- **npm:** create the `sleepapi` npm organization so the `@sleepapi` scope
+  exists. npm cannot configure a trusted publisher for a package that does not
+  exist yet, so publish the first client version by hand from a release checkout
+  (`npm publish --access public --provenance=false` in `packages/client`; npm
+  can only generate provenance inside a supported CI runner). Then, in the package's
+  settings on npmjs.com, add a trusted publisher: GitHub Actions, repository
+  `givtaj/sleepapi`, workflow `npm-client.yml`. Later releases need no token.
 
 ## Release evidence
 

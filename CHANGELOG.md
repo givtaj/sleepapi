@@ -13,6 +13,7 @@
   ignored. Provider routes accept bodies up to 256 KiB.
 - Submit email and SMS messages to a recovery run, inspect captured content, and test worker retries and lost acknowledgements. The native server also accepts plain-text sends from the Resend and Twilio clients.
 - Use SleepAPI from JavaScript, TypeScript or Rust over HTTP. Rust apps can embed the messaging library directly, and browser or Node tests can load its WebAssembly build. A WASI HTTP component serves the complete-response messaging subset. [Messaging guide](docs/messaging.md)
+- Releases publish a multi-architecture image at `ghcr.io/givtaj/sleepapi`, with `latest` following the newest release, and publish `@sleepapi/client` to npm with provenance.
 
 ## 0.1.1-alpha.6 — 2026-11-25
 
