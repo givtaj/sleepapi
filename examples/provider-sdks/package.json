@@ -1,0 +1,12 @@
+{
+  "name": "sleepapi-provider-sdk-example",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node example.mjs"
+  },
+  "dependencies": {
+    "resend": "6.42.0",
+    "twilio": "6.4.0"
+  }
+}

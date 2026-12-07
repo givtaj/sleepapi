@@ -227,6 +227,41 @@ async fn tcp_fault_sequence_recovers_and_reset_repeats_exact_wire_failures() {
 }
 
 #[tokio::test]
+async fn accepted_email_is_captured_when_the_provider_drops_the_reply() {
+    let server = Server::start().await;
+    let id = server
+        .create(json!([
+            {"status_code":202,"duration_ms":0,"fault":{"type":"accept_then_drop"}}
+        ]))
+        .await;
+    let email = json!({"to":"worker@example.test","subject":"Receipt","text":"Received"});
+    let response = server
+        .exchange(request(
+            "POST",
+            &format!("/runs/{id}/email"),
+            Some(json!({"generation":1,"message":email})),
+            "HTTP/1.1",
+            true,
+        ))
+        .await;
+    assert!(response.is_empty());
+    let (status, messages) = server
+        .json("GET", &format!("/runs/{id}/messages"), None)
+        .await;
+    assert_eq!(status, 200);
+    assert_eq!(
+        messages,
+        json!({"run_id":id,"generation":1,"messages":[
+            {"attempt":1,"status":202,"channel":"email","message":email}
+        ]})
+    );
+    let (_, receipts) = server
+        .json("GET", &format!("/runs/{id}/receipts"), None)
+        .await;
+    assert_eq!(receipts["receipts"][0]["provider_accepted"], true);
+}
+
+#[tokio::test]
 async fn tcp_zero_byte_drops_distinguish_provider_acceptance() {
     let server = Server::start().await;
     let id = server

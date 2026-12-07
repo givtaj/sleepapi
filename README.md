@@ -17,12 +17,17 @@ the image locally using Docker's configured default platform. The quickstart
 uses the published **v0.1.1-alpha.6** source. See the
 [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6).
 
+Testing a notification worker? Current source includes a JavaScript/TypeScript SDK,
+a Rust HTTP client, and a Rust library you can embed directly. Run an email
+through a `429 → 202` retry, inspect both submissions, or simulate a provider
+accepting the email and dropping the reply. [Run the Node.js and React examples](docs/messaging.md#run-the-nodejs-and-react-examples) · [Messaging guide](docs/messaging.md)
+
 [Quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
 [Configuration](#configuration) · [Development](#develop) · [Contributing](CONTRIBUTING.md)
 
 ## Quickstart: two failures, then success
 
-Each recovery attempt sends `POST /runs/{run_id}/attempts` with the run's current
+In this quickstart the client sends `POST /runs/{run_id}/attempts` with the run's current
 generation in a JSON object, such as `{"generation":1}`. To exercise an existing
 client's retry policy, its request builder must be able to send that method,
 path, and body. The [Python retry-client example](docs/client-acceptance.md)
@@ -229,8 +234,9 @@ Example result (elapsed time varies):
 }
 ```
 
-Email and SMS are operation labels on the same delay engine. Nothing is sent;
-no recipient, credentials, or external provider is involved. The HTTP connection
+On these two stateless routes, email and SMS label the delay. To submit a
+recipient and content, use the [run-scoped messaging API](docs/messaging.md).
+The HTTP connection
 stays open until the delay completes, including when selecting `tokio_spawn` or
 a status such as `202`. This version has no background-job queue or polling API.
 
@@ -366,6 +372,8 @@ exhausting the shared capacity returns HTTP `429`, `Retry-After: 1`, and:
 | `GET /runs`, `POST /runs` | Inspect recovery limits or create an isolated run |
 | `GET /runs/{run_id}` | Inspect the run's sequence, generation, budget and expiry |
 | `POST /runs/{run_id}/attempts` | Consume the next sequence step using the current generation |
+| `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (current source) |
+| `GET /runs/{run_id}/messages` | Inspect messages among the 32 most recent admissions |
 | `GET /runs/{run_id}/receipts` | Inspect the newest bounded attempt receipts |
 | `POST /runs/{run_id}/reset` | Advance generation, restart the sequence and clear receipts |
 | `DELETE /runs/{run_id}` | Remove a run and its retained state |

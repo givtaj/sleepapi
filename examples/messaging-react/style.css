@@ -1,0 +1,34 @@
+:root {
+  color-scheme: light;
+  color: #23332d;
+  background: #f5f5ee;
+  font: 16px/1.5 "Instrument Sans", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { border-bottom: 1px solid #c8d0c3; padding: 1.15rem max(5%, calc((100% - 62rem) / 2)); color: #4a5e50; }
+header b { color: #223b2e; margin-right: .3rem; }
+main { width: min(90%, 62rem); margin: clamp(2.2rem, 6vw, 4.5rem) auto; }
+h1, h2 { font-family: "Instrument Serif", Georgia, serif; font-weight: 500; line-height: 1.1; }
+h1 { margin: 0; font-size: clamp(2.7rem, 6vw, 4.8rem); letter-spacing: -.045em; }
+h2 { font-size: 1.8rem; margin: 0 0 1.1rem; }
+.intro { color: #4a5e50; max-width: 46rem; }
+.panels { margin-top: 2rem; display: grid; grid-template-columns: minmax(0, .85fr) minmax(0, 1.15fr); gap: 1rem; align-items: start; }
+section { padding: clamp(1.25rem, 3vw, 2rem); background: #fffef9; border: 1px solid #c4cfbf; border-radius: .55rem; }
+section + section { background: #eaf0e5; }
+label { display: block; font-size: .9rem; font-weight: 600; margin-bottom: 1rem; }
+input, button { display: block; width: 100%; font: inherit; border: 1px solid #8a9b8a; border-radius: .3rem; padding: .65rem .8rem; }
+input { color: inherit; background: white; margin-top: .25rem; font-weight: 400; }
+button { margin-top: 1.4rem; cursor: pointer; color: white; background: #28523b; font-weight: 650; }
+button:disabled { background: #596e5d; cursor: wait; }
+:focus-visible { outline: 3px solid #437c59; outline-offset: 3px; }
+[role=status] { overflow-wrap: anywhere; margin-bottom: 0; }
+[role=status]:empty { margin: 0; }
+ol { list-style: none; padding: 0; margin: 0; }
+li { padding: 1rem 0 0; border-top: 1px solid #b9c9b5; }
+.attempt-header { display: flex; justify-content: space-between; gap: .5rem; }
+.attempt-header span { font-variant-numeric: tabular-nums; color: #3c5945; }
+dl { display: grid; grid-template-columns: auto 1fr; gap: .25rem .8rem; font-size: .9rem; }
+dt { color: #526457; }
+dd { margin: 0; overflow-wrap: anywhere; }
+@media (max-width: 680px) { .panels { grid-template-columns: 1fr; } }

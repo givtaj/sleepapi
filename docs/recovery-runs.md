@@ -86,6 +86,11 @@ and `sequence_step` are both one-based within the current generation; use
 `(run_id, generation, attempt)` to identify an attempt across resets. Provider
 failures are simulated responses, not errors in run management.
 
+On current source, posting to the run's `/email` or `/sms` route also submits
+the application payload. These routes share the sequence with `/attempts`.
+Read `/messages` to see which payload belongs to each admitted attempt.
+[Messaging contract and SDK examples](messaging.md#native-wire-contract)
+
 The sequence is finite. A fourth attempt against the three-step example receives
 a structured `409` API error; it does not silently repeat the final success.
 Create a new run or reset the existing one to exercise the sequence again.

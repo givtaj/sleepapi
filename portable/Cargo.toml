@@ -1,0 +1,23 @@
+[package]
+name = "sleepapi-sim"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "MIT"
+repository = "https://github.com/givtaj/sleepapi"
+include = ["src/**", "tests/rust.rs", "js/embedded.*", "js/build.sh", "js/package.json", "README.md", "Cargo.lock"]
+description = "In-process email and SMS simulation for Rust, WebAssembly and WASI HTTP"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+mime = "0.3"
+
+[target.'cfg(all(target_arch = "wasm32", target_os = "unknown"))'.dependencies]
+wasm-bindgen = "=0.2.125"
+
+[target.'cfg(all(target_os = "wasi", target_env = "p2"))'.dependencies]
+wasip2 = "1.0.4"

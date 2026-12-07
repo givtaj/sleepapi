@@ -93,6 +93,177 @@ async fn receipts(app: &Router, id: &str) -> Value {
     body(response).await
 }
 
+async fn messages(app: &Router, id: &str) -> Value {
+    let response = app
+        .clone()
+        .oneshot(request("GET", &format!("/runs/{id}/messages")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+    body(response).await
+}
+
+#[tokio::test(start_paused = true)]
+async fn channel_sends_capture_only_admitted_messages_and_share_the_run_sequence() {
+    let app = app();
+    let run = create(&app, json!({"sequence":[
+        {"status_code":429,"duration_ms":0,"fixture":{"body":"try again","headers":{"retry-after":"1"}}},
+        {"status_code":200,"duration_ms":0},
+        {"status_code":202,"duration_ms":0}
+    ]})).await;
+    let id = run["run_id"].as_str().unwrap();
+    let email_path = format!("/runs/{id}/email");
+    let sms_path = format!("/runs/{id}/sms");
+    let email = json!({"to":"worker@example.test","subject":"Hello","text":"Olá\n🐸"});
+    let sms = json!({"to":"+15550100101","text":"Hi"});
+    for (path, payload) in [
+        (&email_path, json!({"generation":1,"message":sms})),
+        (&sms_path, json!({"generation":1,"message":email})),
+        (&sms_path, json!({"generation":1,"message":["to","text"]})),
+        (
+            &sms_path,
+            json!({"generation":1,"message":{"to":1,"text":"Hi"}}),
+        ),
+        (
+            &sms_path,
+            json!({"generation":1,"message":sms,"status_code":202}),
+        ),
+    ] {
+        let response = app.clone().oneshot(post(path, payload)).await.unwrap();
+        api_error(response, StatusCode::UNPROCESSABLE_ENTITY).await;
+    }
+    let stale = app
+        .clone()
+        .oneshot(post(&email_path, json!({"generation":2,"message":email})))
+        .await
+        .unwrap();
+    api_error(stale, StatusCode::CONFLICT).await;
+    let oversize = app
+        .clone()
+        .oneshot(post(
+            &sms_path,
+            json!({"generation":1,"message":{"to":"test","text":"x".repeat(8192)}}),
+        ))
+        .await
+        .unwrap();
+    api_error(oversize, StatusCode::PAYLOAD_TOO_LARGE).await;
+    assert_eq!(
+        messages(&app, id).await,
+        json!({"run_id":id,"generation":1,"messages":[]})
+    );
+
+    let response = app
+        .clone()
+        .oneshot(post(&email_path, json!({"generation":1,"message":email})))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(response.headers()[header::RETRY_AFTER], "1");
+    assert_eq!(
+        &to_bytes(response.into_body(), 32).await.unwrap()[..],
+        b"try again"
+    );
+    let generic = app.clone().oneshot(attempt(id, 1)).await.unwrap();
+    assert_eq!(body(generic).await["operation"], "run");
+    let response = app
+        .clone()
+        .oneshot(post(&sms_path, json!({"generation":1,"message":sms})))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(body(response).await["operation"], "sms");
+    let exhausted = app
+        .clone()
+        .oneshot(post(&sms_path, json!({"generation":1,"message":sms})))
+        .await
+        .unwrap();
+    api_error(exhausted, StatusCode::CONFLICT).await;
+    assert_eq!(
+        messages(&app, id).await,
+        json!({"run_id":id,"generation":1,"messages":[
+            {"attempt":1,"status":429,"channel":"email","message":email},
+            {"attempt":3,"status":202,"channel":"sms","message":sms}
+        ]})
+    );
+    let evidence = receipts(&app, id).await;
+    assert_eq!(evidence["receipts"].as_array().unwrap().len(), 3);
+    assert!(evidence["receipts"][0].get("message").is_none());
+    reset(&app, id, 1).await;
+    assert_eq!(
+        messages(&app, id).await,
+        json!({"run_id":id,"generation":2,"messages":[]})
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn generic_attempts_evict_old_messages_from_the_shared_receipt_window() {
+    let app = app();
+    let run = create(&app, zero_steps(&[200; 33])).await;
+    let id = run["run_id"].as_str().unwrap();
+    let sms = json!({"to":"synthetic","text":"retained"});
+    for _ in 0..2 {
+        let sent = app
+            .clone()
+            .oneshot(post(
+                &format!("/runs/{id}/sms"),
+                json!({"generation":1,"message":sms}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(sent.status(), StatusCode::OK);
+    }
+    for _ in 2..33 {
+        assert_eq!(
+            app.clone().oneshot(attempt(id, 1)).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
+    assert_eq!(
+        messages(&app, id).await["messages"],
+        json!([
+            {"attempt":2,"status":200,"channel":"sms","message":sms}
+        ])
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn pending_message_is_visible_and_a_rejected_send_leaves_no_capture() {
+    let app = router(Config {
+        max_in_flight: 1,
+        ..Config::default()
+    })
+    .unwrap();
+    let run = create(
+        &app,
+        json!({"sequence":[{"status_code":202,"duration_ms":100}]}),
+    )
+    .await;
+    let id = run["run_id"].as_str().unwrap();
+    let path = format!("/runs/{id}/sms");
+    let first = json!({"to":"one","text":"first"});
+    let mut pending = Box::pin(
+        app.clone()
+            .oneshot(post(&path, json!({"generation":1,"message":first}))),
+    );
+    assert!(poll_once(pending.as_mut()).is_pending());
+    let second = json!({"generation":1,"message":{"to":"two","text":"second"}});
+    let rejected = app.clone().oneshot(post(&path, second)).await.unwrap();
+    api_error(rejected, StatusCode::TOO_MANY_REQUESTS).await;
+    assert_eq!(
+        messages(&app, id).await["messages"],
+        json!([
+            {"attempt":1,"status":202,"channel":"sms","message":first}
+        ])
+    );
+    reset(&app, id, 1).await;
+    assert_eq!(pending.await.unwrap().status(), StatusCode::ACCEPTED);
+    assert_eq!(
+        messages(&app, id).await,
+        json!({"run_id":id,"generation":2,"messages":[]})
+    );
+}
+
 async fn reset(app: &Router, id: &str, generation: u64) -> Value {
     let response = app
         .clone()

@@ -1,0 +1,119 @@
+function sequenceStep({ status, durationMs, body, retryAfterSeconds, fault }) {
+  const step = { status_code: status, duration_ms: durationMs };
+  if (body !== undefined || retryAfterSeconds !== undefined) {
+    step.fixture = { content_type: "application/json", body: JSON.stringify(body ?? null) };
+    if (retryAfterSeconds !== undefined) {
+      if (!Number.isSafeInteger(retryAfterSeconds) || retryAfterSeconds < 0) {
+        throw new RangeError("retryAfterSeconds must be a nonnegative integer");
+      }
+      step.fixture.headers = { "retry-after": String(retryAfterSeconds) };
+    }
+  }
+  if (fault !== undefined) {
+    step.fault = typeof fault === "string"
+      ? { type: fault }
+      : { type: fault.type, after_bytes: fault.afterBytes };
+  }
+  return step;
+}
+
+async function checkControlResponse(response, operation) {
+  if (!response.ok) {
+    const body = await response.text();
+    throw new Error(`${operation} returned HTTP ${response.status}: ${body}`);
+  }
+  return response;
+}
+
+/** Connect to the SleepAPI instance used by a test or local application. */
+export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
+  const url = new URL(baseUrl);
+  if (!["http:", "https:"].includes(url.protocol) || !url.hostname ||
+      url.username || url.password || /[?#]/.test(url.href)) {
+    throw new TypeError("Expected an HTTP(S) base URL without credentials, query or fragment");
+  }
+  const base = url.href.replace(/\/$/, "");
+  const request = (path, method, json, signal) => fetchImpl(base + path, {
+    method,
+    ...(json !== undefined && {
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(json),
+    }),
+    signal,
+    redirect: "manual",
+  });
+
+  async function withRun(config, callback) {
+    const runs = new Map();
+    let active = true;
+    function channelRun(channel) {
+      if (!active) throw new Error("This SleepAPI test run has closed");
+      if (!runs.has(channel)) throw new Error(`Configure a ${channel} sequence first`);
+      return runs.get(channel);
+    }
+    async function send(channel, message, options) {
+      const { path, generation } = channelRun(channel);
+      return request(`${path}/${channel}`, "POST", { generation, message }, options?.signal);
+    }
+    async function snapshot(channel, collection) {
+      const { path, id, generation } = channelRun(channel);
+      const response = await request(`${path}/${collection}`, "GET");
+      await checkControlResponse(response, `Inspect ${channel} ${collection}`);
+      const data = await response.json();
+      if (data.run_id !== id || data.generation !== generation || !Array.isArray(data[collection])) {
+        throw new Error(`Unexpected SleepAPI ${collection} snapshot for ${id} generation ${generation}`);
+      }
+      return data[collection];
+    }
+    let result;
+    const errors = [];
+    try {
+      for (const channel of ["email", "sms"]) {
+        if (config[channel] === undefined) continue;
+        const response = await request("/runs", "POST", {
+          sequence: config[channel].map(sequenceStep),
+          ttl_ms: config.ttlMs,
+        });
+        await checkControlResponse(response, `Create ${channel} run`);
+        const { run_id: id, generation } = await response.json();
+        if (typeof id !== "string" || !id || id === "." || id === ".." ||
+            !Number.isSafeInteger(generation) || generation < 1) {
+          throw new Error("SleepAPI returned invalid run coordinates");
+        }
+        runs.set(channel, { path: `/runs/${encodeURIComponent(id)}`, id, generation });
+      }
+      if (!runs.size) throw new Error("Configure an email or SMS sequence");
+      result = await callback({
+        sendEmail: (message, options) => send("email", message, options),
+        sendSms: (message, options) => send("sms", message, options),
+        emailAttempts: () => snapshot("email", "messages"),
+        smsAttempts: () => snapshot("sms", "messages"),
+        emailReceipts: () => snapshot("email", "receipts"),
+        smsReceipts: () => snapshot("sms", "receipts"),
+        providerBaseUrl(provider) {
+          if (provider !== "resend" && provider !== "twilio") {
+            throw new Error("Supported providers are resend and twilio");
+          }
+          const { path, generation } = channelRun(provider === "resend" ? "email" : "sms");
+          return `${base}${path}/providers/${generation}/${provider}`;
+        },
+      });
+    } catch (error) {
+      errors.push(error);
+    }
+    active = false;
+    for (const { path } of runs.values()) {
+      try {
+        const response = await request(path, "DELETE");
+        // A run can expire before its callback completes.
+        if (response.status !== 404) await checkControlResponse(response, "Delete run");
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) throw new AggregateError(errors, "SleepAPI run or cleanup failed");
+    return result;
+  }
+  return { withRun };
+}

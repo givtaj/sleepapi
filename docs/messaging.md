@@ -1,0 +1,237 @@
+# Test an email or SMS worker with SleepAPI
+
+Give your worker a sender that submits its normal message to SleepAPI. Configure
+the provider response in the test. The worker decides whether to retry, abandon
+the send, or reconcile it later. The test can then inspect the recipient, subject
+and text of each submission. Use synthetic messages because the simulator retains
+their content for inspection.
+
+These features are available in the source checkout. The paths in this guide
+refer to the repository root. To check a running native server, use
+`python3 examples/check-capability.py --base-url http://127.0.0.1:3000 --capability run_messages`.
+
+| Where the application runs | How to connect | What it exercises |
+| --- | --- | --- |
+| Rust process, with no server | Link the `sleepapi-sim` crate and inject a `MessageRun` | Typed sends, configured replies, captures and logical lost replies |
+| Node, TypeScript or Rust backend | Start the native binary or build the Dockerfile and use the HTTP SDK | Real HTTP/1.1 behavior, including missing headers and truncated bodies |
+| Browser or Node without a service | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
+| Application calling a WASI HTTP host | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
+| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's single-recipient plain-text send request and response parsing |
+
+## Embed the library in a Rust app
+
+In your app's `Cargo.toml`, point the dependency at this checkout. Adjust the
+relative path for your project.
+
+```toml
+[dependencies]
+sleepapi-sim = { path = "../sleepapi/portable" }
+```
+
+This example runs entirely inside the Rust process. Both a rejected connection
+and a lost acknowledgement look like `LostReply` to the sender. The test can
+check the simulator's separate acceptance record.
+
+```rust
+use sleepapi_sim::{Email, MessageRun, SendError, Step};
+
+fn test_lost_reply() -> Result<(), SendError> {
+    let mut sender = MessageRun::new(vec![Step::accept_then_drop()])?;
+    let result = sender.send_email(Email {
+        to: "ada@example.test".into(),
+        subject: "Welcome".into(),
+        text: "Hello Ada".into(),
+    });
+
+    assert_eq!(result.unwrap_err(), SendError::LostReply);
+    assert_eq!(sender.attempts().len(), 1);
+    assert_eq!(sender.receipts()[0].provider_accepted, Some(true));
+    Ok(())
+}
+```
+
+Use a separate `MessageRun` for each independent sequence. In-process sends
+block the caller for the configured delay. For an async service that should use
+its normal HTTP stack, depend on `sleepapi-client = { path = "../sleepapi/clients/rust" }`.
+Call `SleepApi::connect(url)?`, then `api.create_run(&steps).await?`.
+Each `run.send_email(&email).await?` or `run.send_sms(&sms).await?` returns a
+reqwest response. Read the status, headers and body. A dropped connection
+can fail the send and a truncated body can fail the subsequent body read.
+Inspect `run.attempts()` and `run.receipts()` before `run.delete()`.
+
+Run the in-process example from this checkout.
+
+```sh
+cargo run --manifest-path clients/rust/Cargo.toml --locked --example in_process
+```
+
+[In-process Rust example](../clients/rust/examples/in_process.rs) ·
+[Async Rust worker](../clients/rust/examples/http_worker.rs)
+
+## Run the Node.js and React examples
+
+Use Node.js 22.20 or later and npm. Run the commands from the SleepAPI repository
+root. Both examples send a synthetic welcome email over HTTP and share the same
+worker. The test or demo selects the provider's replies. The worker decides when
+to send again.
+
+Start the server in one terminal.
+
+```sh
+cargo run --locked --bin sleepapi
+```
+
+This requires Rust 1.94 or later. Leave the server running on
+`http://127.0.0.1:3000`. To start it with Docker, use the following commands.
+
+```sh
+docker build -t sleepapi:local .
+docker run --rm --name sleepapi-messaging -p 127.0.0.1:3000:3000 sleepapi:local
+```
+
+### Node.js demo and retry test
+
+In a second terminal, run the demo and the focused retry test.
+
+```sh
+node examples/messaging-js/demo.mjs
+node --test examples/messaging-js/welcome-retry.test.mjs
+```
+
+The demo imports the SDK from the checkout and needs no npm install. It exercises
+a rate-limited welcome email, an SMS, and a lost acknowledgement. The focused
+test starts the worker **once**. It checks the retry delay, the `429 → 202`
+sequence, both captured messages (recipient, subject and text), and the final
+message ID. The test scripts `Retry-After: 3` and expects sends at 0 and
+3,000 ms on an injected clock. Both submissions go over HTTP. Another test
+truncates the body after the server sends HTTP 202. The worker defers that
+send for reconciliation because it never received a complete message ID.
+
+The example retries once when the first 429 supplies a delay in whole seconds
+that fits a JavaScript timer. For a longer delay it returns the 429 to its
+caller, which can schedule the work later.
+
+Set `SLEEPAPI_BASE_URL` to use another local port in either command. The demo
+also accepts the base URL as its first argument. [Node demo](../examples/messaging-js/demo.mjs) · [Welcome email retry test](../examples/messaging-js/welcome-retry.test.mjs)
+
+### React demo
+
+With SleepAPI still running, start the React app in a second terminal.
+
+```sh
+npm ci --prefix examples/messaging-react
+npm --prefix examples/messaging-react run dev
+```
+
+Open [the local React example](http://127.0.0.1:5173/). Enter a test name and
+email address and click **Send welcome email** once. The page shows HTTP 429
+while the worker waits one second, then **Accepted · HTTP 202 · email_123**.
+Under **Captured emails**, both attempts should show the recipient you entered
+and identical subject and text. The app reads the results before deleting the run.
+
+The Vite dev server forwards `/sleepapi` requests to SleepAPI on loopback.
+For another API port, set `SLEEPAPI_BASE_URL` when starting Vite. Run
+`npm --prefix examples/messaging-react run build` to build the app.
+Stop the dev server with Ctrl-C when finished. [React component](../examples/messaging-react/main.jsx) · [Shared welcome worker](../examples/messaging-js/worker.mjs)
+
+## Use SleepAPI in your application
+
+From a JavaScript or TypeScript application, install the source package with
+`npm install ../sleepapi/packages/client`. It includes ESM JavaScript and
+TypeScript declarations. The example below assumes your application supplies
+`createWelcomeEmailWorker`. The repository includes a runnable implementation.
+
+```ts
+import { connect } from "@sleepapi/client";
+
+const api = connect("http://127.0.0.1:3000");
+await api.withRun({
+  email: [
+    { status: 429, retryAfterSeconds: 1 },
+    { status: 202, body: { id: "email_123" } },
+  ],
+}, async run => {
+  const worker = createWelcomeEmailWorker({ sendEmail: run.sendEmail });
+  await worker.process({ email: "ada@example.test", name: "Ada" });
+  const attempts = await run.emailAttempts();
+  expect(attempts.map(a => [a.status, a.message.to])).toEqual([
+    [429, "ada@example.test"],
+    [202, "ada@example.test"],
+  ]);
+});
+```
+
+Configure `sms: [{ status: 202 }]` and call `run.sendSms({ to, text })` for SMS.
+Each configured channel gets its own sequence. A send performs one submission.
+HTTP errors such as 429 arrive as ordinary Fetch responses with readable
+headers. A pre-header drop rejects the promise. Tests can pass an `AbortSignal`
+to a send, inspect `emailReceipts()` or `smsReceipts()`, and use `withRun` to
+clean up after the callback, including on failure.
+
+To run the Rust HTTP example against the same server:
+
+```sh
+cargo run --manifest-path clients/rust/Cargo.toml --locked --example http_worker -- http://127.0.0.1:3000
+```
+
+The welcome worker waits for the `Retry-After` delay and submits the same
+message after a 429. In a separate scenario SleepAPI accepts the email and drops
+the reply. The worker sees a transport error and defers reconciliation. The test
+checks for one submission and a receipt with `provider_accepted: true`.
+Actual delivery and duplicate suppression belong to the application or provider.
+
+For an existing vendor integration, the example configures the official Resend
+and Twilio clients with synthetic credentials and run-specific base URLs.
+Response fixtures supply the provider's JSON fields. [Run the vendor SDKs](../examples/provider-sdks/README.md)
+
+## Run in a browser or WASI host
+
+Build the embedded module once, then serve these files from the repository root.
+
+```sh
+rustup target add wasm32-unknown-unknown
+cargo install wasm-bindgen-cli --version 0.2.125 --locked
+sh portable/js/build.sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open the [local messaging playground](http://127.0.0.1:8000/examples/messaging-playground/).
+Choose email or SMS, set the recipient and text, then run a scenario. The page
+shows what the sender observed and lets you expand the captured messages and
+receipts. The static server serves the page and module. The simulator runs in
+the tab.
+
+The same SDK works with an injected fetch in Node. For an HTTP component, build
+`wasm32-wasip2` and use the documented shared-instance `jco serve` command.
+Creating a fresh component instance for every request loses the previous run.
+The WASI implementation rejects socket-fault configurations with HTTP 422.
+To run the Rust HTTP example against it, append `--responses-only` after the
+base URL. Use explicit response fixtures when an application depends on the
+response body across runtimes. The portable engine supplies a smaller default
+JSON body. [Embedded and WASI build commands and supported features](../portable/README.md)
+
+## Native wire contract
+
+Create a run with `POST /runs` and retain its `run_id` and `generation`. A run
+has one sequence. A test that sends both channels to that same run consumes the
+sequence in admission order. Separate runs isolate independent workers.
+
+| Operation | Request or result |
+| --- | --- |
+| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}` |
+| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}` |
+| `GET /runs/{id}/messages` | `{"run_id":"run-1","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
+| `GET /runs/{id}/receipts` | Server-side result for each recent attempt, including the injection stage and simulated acceptance where applicable |
+| `POST /runs/{id}/reset` | Supply the current generation, then use the returned generation. Reset clears captures and receipts |
+| `DELETE /runs/{id}` | Release the run and its diagnostic data |
+
+The server captures the message when it admits the attempt, before the wait or
+fault. A captured status is the configured status. Check the receipt for the
+server outcome, and check the worker for what it received. Capture is bounded to
+the 32 most recent admissions. Generic attempts count toward that window. Invalid
+envelopes, stale generations and rejected admissions consume no step. The native
+server enforces its existing 8 KiB request limit. Runs and submitted content
+expire together or disappear on restart. Keep the simulator on a trusted local
+interface and use test data.
+
+[Run limits and concurrency](recovery-runs.md) · [Fixtures and fault semantics](response-fixtures.md)

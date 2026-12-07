@@ -14,9 +14,9 @@ use axum::{
     },
     http::{HeaderValue, StatusCode, Version, header},
     response::{IntoResponse, Response},
-    routing::{get, post},
+    routing::{MethodRouter, get, post},
 };
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -99,6 +99,52 @@ struct GenerationRequest {
     generation: u64,
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SendRequest<M> {
+    generation: u64,
+    message: Object<M>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Email {
+    pub(crate) to: String,
+    pub(crate) subject: String,
+    pub(crate) text: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Sms {
+    pub(crate) to: String,
+    pub(crate) text: String,
+}
+
+#[derive(Serialize)]
+#[serde(tag = "channel", content = "message", rename_all = "lowercase")]
+pub(crate) enum Message {
+    Email(Email),
+    Sms(Sms),
+}
+
+impl Message {
+    fn channel(&self) -> &'static str {
+        match self {
+            Message::Email(_) => "email",
+            Message::Sms(_) => "sms",
+        }
+    }
+}
+
+#[derive(Serialize)]
+struct CapturedMessage<'a> {
+    attempt: usize,
+    status: u16,
+    #[serde(flatten)]
+    message: &'a Message,
+}
+
 #[derive(Clone, Serialize)]
 struct Receipt {
     generation: u64,
@@ -117,6 +163,10 @@ struct Receipt {
     injection_stage: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     injected_body_bytes: Option<usize>,
+    // Shares the receipt's admission, generation, and eviction lifetime.
+    // Only the messages endpoint exposes request content.
+    #[serde(skip)]
+    message: Option<Arc<Message>>,
 }
 
 #[derive(Clone, Copy, Serialize)]
@@ -194,6 +244,9 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/runs", get(limits).post(create))
         .route("/runs/{run_id}", get(inspect).delete(delete))
         .route("/runs/{run_id}/receipts", get(receipts))
+        .route("/runs/{run_id}/messages", get(messages))
+        .route("/runs/{run_id}/email", message_route(Message::Email))
+        .route("/runs/{run_id}/sms", message_route(Message::Sms))
         .route("/runs/{run_id}/attempts", post(attempt))
         .route("/runs/{run_id}/reset", post(reset))
 }
@@ -322,15 +375,40 @@ async fn receipts(
     path: Result<Path<String>, PathRejection>,
 ) -> Result<Json<Value>, ApiError> {
     let id = path_id(path)?;
-    let (generation, receipts) = {
-        let mut store = lock(&state.runs)?;
-        store.prune(Instant::now());
-        let run = store.get_mut(&id)?;
-        (run.generation, run.receipts.clone())
-    };
+    let (generation, receipts) = receipt_snapshot(&state, &id)?;
     Ok(Json(
         json!({ "run_id": id, "generation": generation, "receipts": receipts }),
     ))
+}
+
+fn receipt_snapshot(state: &AppState, id: &str) -> Result<(u64, VecDeque<Receipt>), ApiError> {
+    let mut store = lock(&state.runs)?;
+    store.prune(Instant::now());
+    let run = store.get_mut(id)?;
+    Ok((run.generation, run.receipts.clone()))
+}
+
+async fn messages(
+    State(state): State<AppState>,
+    path: Result<Path<String>, PathRejection>,
+) -> Result<Response, ApiError> {
+    let id = path_id(path)?;
+    let (generation, receipts) = receipt_snapshot(&state, &id)?;
+    let messages: Vec<_> = receipts
+        .iter()
+        .filter_map(|receipt| {
+            Some(CapturedMessage {
+                attempt: receipt.attempt,
+                status: receipt.selected_status_code,
+                message: receipt.message.as_deref()?,
+            })
+        })
+        .collect();
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(json!({ "run_id": id, "generation": generation, "messages": messages })),
+    )
+        .into_response())
 }
 
 async fn reset(
@@ -433,15 +511,53 @@ impl Drop for AttemptGuard {
     }
 }
 
+pub(crate) type Connection = Option<Extension<ConnectInfo<FaultConnection>>>;
+
+fn message_route<M: DeserializeOwned + Send + 'static>(
+    wrap: fn(M) -> Message,
+) -> MethodRouter<AppState> {
+    post(
+        async move |State(state): State<AppState>,
+                    path: Result<Path<String>, PathRejection>,
+                    version: Version,
+                    connection: Connection,
+                    payload: Result<Json<Object<SendRequest<M>>>, JsonRejection>| {
+            let id = path_id(path)?;
+            let Json(Object(request)) = payload.map_err(ApiError::from)?;
+            execute_attempt(
+                state,
+                id,
+                version,
+                connection,
+                request.generation,
+                Some(wrap(request.message.0)),
+            )
+            .await
+        },
+    )
+}
+
 async fn attempt(
     State(state): State<AppState>,
     path: Result<Path<String>, PathRejection>,
     version: Version,
-    connection: Option<Extension<ConnectInfo<FaultConnection>>>,
+    connection: Connection,
     payload: Result<Json<Object<GenerationRequest>>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let id = path_id(path)?;
     let Json(Object(request)) = payload.map_err(ApiError::from)?;
+    execute_attempt(state, id, version, connection, request.generation, None).await
+}
+
+pub(crate) async fn execute_attempt(
+    state: AppState,
+    id: String,
+    version: Version,
+    connection: Connection,
+    generation: u64,
+    message: Option<Message>,
+) -> Result<Response, ApiError> {
+    let operation = message.as_ref().map_or("run", Message::channel);
     // Validation and global admission precede sequence consumption. A rejected
     // request consumes no step. This permit is released if reservation fails.
     let permit = state
@@ -454,7 +570,7 @@ async fn attempt(
         let now = Instant::now();
         store.prune(now);
         let run = store.get_mut(&id)?;
-        run.check_generation(request.generation)?;
+        run.check_generation(generation)?;
         if run.attempts_started >= MAX_ATTEMPTS_PER_RUN {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,
@@ -492,6 +608,7 @@ async fn attempt(
             provider_accepted: None,
             injection_stage: None,
             injected_body_bytes: None,
+            message: message.map(Arc::new),
         });
         let guard = AttemptGuard {
             store: state.runs.clone(),
@@ -561,7 +678,7 @@ async fn attempt(
         return Ok(fixture.response(status));
     }
     let mut result = json!({
-        "operation": "run", "simulated": true, "run_id": id,
+        "operation": operation, "simulated": true, "run_id": id,
         "generation": guard.generation, "attempt": guard.attempt, "sequence_step": guard.attempt,
         "method": step.method, "requested_duration_ms": step.duration_ms,
         "elapsed_ms": elapsed_ms, "status_code": step.status_code,
