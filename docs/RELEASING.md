@@ -11,11 +11,11 @@ release/source-access verification.
 Distribution is source plus a Dockerfile for local builds using Docker's
 defaults; Docker image publication is disabled.
 
-The README quickstart now builds the verified alpha.6 tag. The immutable tagged
-docs retain the preparation-time candidate wording and alpha.5 pin; this later
-completion record on main does not move that tag. The earlier
-[alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
-remains available unchanged; its source does not include `/metadata`.
+The current README builds the source directory the reader already has. The
+immutable alpha.6 README retains its preparation-time candidate wording and
+alpha.5 pin. The earlier alpha.4 source predates `/metadata`.
+[Alpha.6 verification](release-evidence/2026-11-25-alpha6/README.md) ·
+[Alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
 
 ## Distribution scope
 
@@ -128,12 +128,14 @@ Use this checklist for each release and include the final results in its notes:
 | Required check | Completion evidence |
 | --- | --- |
 | Release candidate committed and pushed | Full commit SHA and source link |
+| Fresh candidate Docker quickstart works | Clean source at the candidate SHA, README commands as written, Docker platform, initial and replay HTTP statuses, cleanup, and metadata version and expected capabilities |
 | Linux / Rust stable | Successful CI job including formatting, lint, all Rust/Python tests (100/43 in the alpha.6 release), build, alpha smoke, retry-client example, installed lost-reply controls, and packaging |
 | Linux / Rust 1.94.0 | Successful CI job including lint, tests, and build |
 | Docker / linux/amd64 | Successful native build and container smoke checks, including `--metadata` for alpha.5 and later |
 | Docker / linux/arm64 | Successful native build and container smoke checks, including `--metadata` for alpha.5 and later |
+| Embedded Rust, WebAssembly and WASI HTTP | Passing embedded Rust tests and both JavaScript-hosted component checks |
 | Tag matches the tested commit | Annotated tag resolves to the same full SHA |
-| Fresh public installation works | New tagged checkout, local Docker build, HTTP and shutdown checks |
+| Fresh public installation works | Fresh source from the tested tag, archive identity, README commands as written, metadata version and expected capabilities, and Docker smoke results |
 | Native lost-reply check for tags shipping `accept_then_drop` | Passing [installed-binary check](#verify-lost-replies-on-a-tagged-installation) with its tag, commit and JSON report |
 | Source release is publicly available | GitHub release and source archive URLs work without authentication |
 
@@ -142,17 +144,18 @@ Use this checklist for each release and include the final results in its notes:
 1. **Prepare and review one candidate.** Choose a new, unused version and match
    `Cargo.toml` and the root package in `Cargo.lock`. Keep its changelog entry
    marked unreleased until publication is scheduled. Update candidate scope and
-   readiness, while retaining the currently published source tag in the quickstart.
-   Open a PR and require review plus passing CI on its exact head. This is the
-   stopping point for candidate preparation; it does not merge or publish.
+   readiness. Open a PR and require review plus passing CI on its exact head.
+   Continue at step 2 after merge approval.
 
 2. **After merge approval, finalize and merge, then require green `main` CI.**
    Set the actual planned release date and reconcile publication wording before
    the final commit. Check
    [.github/workflows/ci.yml](../.github/workflows/ci.yml) on the final commit:
-   Linux / Rust stable, Linux / Rust 1.94.0, Docker / linux/amd64, and Docker /
-   linux/arm64 must all succeed. Record the full commit SHA and CI run URL. A
-   failed job blocks the release; a fix creates a new candidate that needs CI.
+   Linux / Rust stable, Linux / Rust 1.94.0, Docker / linux/amd64, Docker / linux/arm64,
+   and Embedded Rust, WebAssembly and WASI HTTP must all succeed. Record the full commit SHA and CI run URL. A
+   failed job blocks the release. A fix creates a new candidate that needs CI.
+   From a fresh checkout of the final candidate commit, follow its own README
+   and record the [Docker quickstart results](#verify-the-docker-quickstart).
    Example inspection commands:
 
    ```sh
@@ -171,35 +174,24 @@ Use this checklist for each release and include the final results in its notes:
    equals the SHA recorded in step 2. Never move a published tag; a fix needs a
    new version.
 
-4. **Verify the published source path before announcing the release.** In a
-   fresh directory, use the README's version-pinned clone and Docker commands,
-   substituting the chosen source tag. Build the checkout using Docker's default
-   platform and a local image tag:
-
-   ```sh
-   docker build -t sleepapi:dev .
-   python3 scripts/docker-smoke.py sleepapi:dev --metadata
-   ```
-
-   Confirm `GET /health` returns `{"status":"ok"}` and a POST simulation waits
-   and returns its documented JSON; the smoke script checks these behaviors and
-   metadata against the locally built image.
-
-   This needs Docker and Python 3. The test creates and cleans up only its own
-   temporary containers. Also check the GitHub source archive contains the
-   Dockerfile, `Cargo.lock`, `src/`, and `LICENSE`; the build must not depend on
-   an existing `target/` directory or local secrets.
-
-   For a release that includes `accept_then_drop`, also run the
-   [native installed-binary check](#verify-lost-replies-on-a-tagged-installation)
-   from this checkout.
+4. **Verify the tagged source path before announcing the release.** Acquire the
+   GitHub source archive for the tag from step 3 and extract it in a fresh
+   directory. Verify its files against the tested commit and check that it
+   includes the Dockerfile, `Cargo.lock`, `src/`, and `LICENSE`. Record the
+   archive URL and digest. Verify the Docker quickstart and run the container
+   smoke from the extracted source. For a release that
+   includes `accept_then_drop`, also obtain a fresh Git checkout of that tag for
+   the native installed-binary check.
+   [Docker quickstart verification](#verify-the-docker-quickstart) ·
+   [Native installed-binary verification](#verify-lost-replies-on-a-tagged-installation)
 
 5. **Publish the approved GitHub prerelease using the tested tag.** Use the tag as
    the title, enable the prerelease flag, summarize the changes and limits, and link the
    README's Docker instructions. [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
-   Publish source and the Dockerfile, with no registry image. After verifying
-   signed-out release/source access and the fresh source-build installation,
-   update the quickstart's pinned source tag to the new version.
+   Publish source and the Dockerfile. Verify signed-out release access and
+   confirm the release's source links serve the verified source before announcing
+   it. The README's optional source acquisition link lets the reader choose a
+   published release.
 
 6. **Record completion.** Put the released commit, successful CI run, release URL,
    and fresh-install result in the GitHub prerelease notes linked from the
@@ -207,9 +199,31 @@ Use this checklist for each release and include the final results in its notes:
    to insert its own SHA. Creating a release is a publication step; updating
    these documents alone does not perform it.
 
+## Verify the Docker quickstart
+
+Start in the fresh source directory with its own README and Dockerfile. Record
+the candidate commit or verified archive digest. Run its Docker quickstart
+commands exactly as printed, on Docker's default platform. Record both
+`503 → 503 → 200` sequences, the generation change on reset, and cleanup.
+Before stopping the server, compare `software.version` in its HTTP/1.1 metadata
+with the local Cargo version and check any capability introduced by the release.
+[README quickstart](../README.md#quickstart-two-failures-then-success) ·
+[Metadata contract](server-metadata.md#response-contract)
+
+```sh
+curl --http1.1 -fsS http://127.0.0.1:3000/metadata
+```
+
+For the tagged-source gate, run the functional smoke on the image just built by
+the quickstart. This requires Python 3 and uses its own temporary containers.
+
+```sh
+python3 scripts/docker-smoke.py sleepapi:local --metadata
+```
+
 ## Verify lost replies on a tagged installation
 
-Run this check from the fresh tagged checkout in step 4, with
+Run this check from the fresh tagged Git checkout in step 4, with
 `SLEEPAPI_RELEASE_TAG` set to the tag from step 3. It requires Rust 1.94 or
 newer and Python 3.9 or newer. The probe starts the installed binary on a
 loopback port and stops it when the check finishes.
@@ -271,7 +285,8 @@ python3 scripts/docker-smoke.py sleepapi:ci --metadata
 
 `cargo package` checks source packaging; it does not publish to crates.io. Run it
 from a clean committed checkout. The full CI workflow additionally lints/builds
-on Rust 1.94.0 and builds/tests the Dockerfile on both native Linux architectures.
+on Rust 1.94.0, builds and tests the Dockerfile on both native Linux architectures,
+and exercises embedded Rust, WebAssembly and WASI HTTP.
 
 ## Publication record
 
@@ -279,10 +294,11 @@ This is a checklist template, not current publication status. Copy it into the
 GitHub prerelease notes and fill every field from actual results:
 
 - Candidate version and tag: pending; full commit SHA: pending.
-- Exact-commit `main` CI URL and all four required job results: pending.
+- Exact-commit `main` CI URL and all required job results: pending.
 - Alpha smoke JSON receipt in the stable CI log: pending.
+- Fresh candidate Docker quickstart, source commit, platform, both HTTP sequences, metadata and cleanup: pending.
 - Annotated tag target equals the tested SHA: pending.
-- Fresh tagged-source Docker build and smoke, platform, date: pending.
+- Fresh tagged-source archive URL and digest, verbatim Docker quickstart, metadata, smoke, platform and date: pending.
 - Fresh tagged native install, binary SHA-256, both lost-reply restart controls and owned-resource cleanup: pending for tags shipping `accept_then_drop`.
 - Signed-out release and source-archive verification: pending.
 - Metadata-enabled smoke and capability-client results on the locally built image: pending.
