@@ -21,7 +21,7 @@ of required protocols, wait methods, scenarios, and limits. Missing or malformed
 declarations produce `unknown`. [Exact-commit CI and fresh tagged-source
 verification](release-evidence/2026-11-25-alpha6/README.md) passed, including
 metadata, both installed lost-reply controls, and anonymous release/archive
-access. The quickstart now uses the verified alpha.6 tag.
+access.
 Use explicit capability discovery rather than inferring support from a version
 string, and verify artifact provenance separately.
 
@@ -99,6 +99,7 @@ that does not understand the schema must treat capability support as unknown.
 | `recovery_runs` | `true`; isolated finite response sequences |
 | `run_reset` | `true`; generation-guarded reset/replay |
 | `run_receipts` | `true`; bounded per-run diagnostic receipts |
+| `provider_requests` | Current source accepts an ordinary POST body and optional `Idempotency-Key` on the generation-specific `provider_path`. Alpha.6 omits this capability. |
 | `run_messages` | Current source supports run-scoped email and SMS submission and inspection. Earlier builds omit this capability. |
 | `response_fixtures` | `true`; exact UTF-8 fixture bodies within the fixture limits |
 | `connection_drop` | `true` only when this metadata request uses HTTP/1.1 through the instrumented `FaultListener` |
@@ -135,6 +136,7 @@ server's configured values, rather than assuming the defaults of `30000` ms and
 | `max_sequence_steps` | `64` |
 | `max_attempts_per_run` | `1024` across all generations |
 | `max_receipts_per_run` | `32` |
+| `max_idempotency_key_bytes` | `256` for ordinary provider requests on current source |
 | `default_ttl_ms` | `300000` |
 | `max_ttl_ms` | `3600000` |
 
