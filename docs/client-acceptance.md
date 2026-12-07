@@ -28,7 +28,7 @@ but this retry example intentionally remains compatible with older servers and
 does not query it. Its `target_release` label identifies the alpha.4-compatible
 contract being exercised; it does not detect or verify the running version.
 
-Alternatively, start the [tagged Docker build](../README.md#run-with-docker) and
+Alternatively, start a [Docker build](../README.md#run-with-docker) and
 run the example from your current checkout:
 
 ```sh

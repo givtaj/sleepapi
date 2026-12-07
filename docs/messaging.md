@@ -14,8 +14,8 @@ refer to the repository root. To check a running native server, use
 | --- | --- | --- |
 | Rust process, with no server | Link the `sleepapi-sim` crate and inject a `MessageRun` | Typed sends, configured replies, captures and logical lost replies |
 | Node, TypeScript or Rust backend | Start the native binary or build the Dockerfile and use the HTTP SDK | Real HTTP/1.1 behavior, including missing headers and truncated bodies |
-| Browser or Node without a service | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
-| Application calling a WASI HTTP host | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
+| Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
+| Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
 | Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's real send request, including HTML, several recipients and media, and response parsing |
 
 ## Embed the library in a Rust app
@@ -185,6 +185,10 @@ and Twilio clients with synthetic credentials and run-specific base URLs.
 Response fixtures supply the provider's JSON fields. [Run the vendor SDKs](../examples/provider-sdks/README.md)
 
 ## Run in a browser or WASI host
+
+> **Frozen.** The WebAssembly build, WASI component and playground keep working
+> and stay tested, but get no new features for now. New messaging features land
+> in the native server first. See [Project status](../README.md#project-status).
 
 Build the embedded module once, then serve these files from the repository root.
 

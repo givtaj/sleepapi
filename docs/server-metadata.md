@@ -6,7 +6,7 @@ consuming simulation capacity, creating a run, or changing existing runs.
 
 This endpoint and its example client were introduced in the **published
 `0.1.1-alpha.5` source prerelease**, released on **17 November 2026 (Europe/Madrid)**.
-Use the [source-build quickstart](../README.md#quickstart-two-failures-then-success)
+Use the [source-build quickstart](../README.md#quickstart-a-lost-acknowledgement)
 to run it locally. The earlier `v0.1.1-alpha.4` source tag does not contain
 `/metadata`. Distribution is source plus a Dockerfile for local builds; registry
 images are not published.
