@@ -370,7 +370,10 @@ exhausting the shared capacity returns HTTP `429`, `Retry-After: 1`, and:
 | `GET /runs`, `POST /runs` | Inspect recovery limits or create an isolated run |
 | `GET /runs/{run_id}` | Inspect the run's sequence, generation, budget and expiry |
 | `POST /runs/{run_id}/attempts` | Consume the next sequence step using the current generation |
-| `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (current source) |
+| any method on `/runs/{run_id}/http/{generation}` and paths below it | Base URL for an unmodified client: each request takes the next step; `generation` is a number or `latest` (since alpha.7) |
+| `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (since alpha.7) |
+| `POST /runs/{run_id}/providers/{generation}/resend/emails` | Resend-shaped send for the official SDK; captured like an email (since alpha.7) |
+| `POST /runs/{run_id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json` | Twilio-shaped send for the official SDK; captured like an SMS (since alpha.7) |
 | `GET /runs/{run_id}/messages` | Inspect messages among the 32 most recent admissions |
 | `GET /runs/{run_id}/receipts` | Inspect the newest bounded attempt receipts |
 | `POST /runs/{run_id}/reset` | Advance generation, restart the sequence and clear receipts |
@@ -440,8 +443,8 @@ Use a comma-separated list for multiple origins, such as
 optional port, with no trailing slash or path. Wildcards and credential-bearing
 URLs are rejected. An unset or empty list leaves cross-origin access disabled.
 This permits GET, HEAD, POST, and DELETE with `Content-Type` and `Authorization` headers,
-and exposes `Retry-After`, `WWW-Authenticate`, and `Allow` to JavaScript. Builds
-from the current source also expose the fixture's `X-Request-ID` header. Cookie
+and exposes `Retry-After`, `WWW-Authenticate`, `Allow`, and the fixture's
+`X-Request-ID` header to JavaScript. Cookie
 credentials are not enabled. CORS controls browser access; it is not authentication.
 
 ## Configuration

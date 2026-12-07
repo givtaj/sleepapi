@@ -1,9 +1,27 @@
 # SleepAPI alpha readiness
 
-Assessment date: **2026-11-25 (Europe/Madrid)**. Current source prerelease:
-**`0.1.1-alpha.6` — published on 25 November 2026**.
-Distribution remains source plus a Dockerfile for local builds using Docker's
-defaults. Docker image publication remains disabled.
+Current release: **`0.1.1-alpha.7` — published on 7 December 2026**. It is the
+first release distributed as a prebuilt image, `ghcr.io/givtaj/sleepapi`
+(Linux AMD64 and ARM64), and as the `@sleepapi/client` npm package, as well as
+source.
+
+## Alpha.7 release scope and verification
+
+Alpha.7 adds the email and SMS run routes, the Resend- and Twilio-shaped provider
+routes, and the `/runs/{run_id}/http/{generation}` base URL for unmodified
+clients; see the [changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`4d8dc13e983a4ed2fb0042cb8797aef74af271d5`](https://github.com/givtaj/sleepapi/commit/4d8dc13e983a4ed2fb0042cb8797aef74af271d5).
+[Main CI run 47891805717](https://github.com/givtaj/sleepapi/actions/runs/47891805717)
+passed all five jobs on that commit. The image workflow builds and smoke-tests
+the exact commit on both architectures before pushing, then pulls the image
+anonymously and smoke-tests it again. Windows hosts and native macOS or Windows
+binaries are not tested or published. The alpha.6 tagged-installation lost-reply
+controls below were not repeated for alpha.7.
+
+The sections below are the alpha.6 assessment of **2026-11-25 (Europe/Madrid)**
+and earlier history. They apply only to their recorded versions.
 
 ## Alpha.6 release scope and verification
 
@@ -279,12 +297,11 @@ capacity remain unverified.
 
 ## Current next step
 
-Alpha.6 source publication and its required verification gates are complete.
-Use the verified source-build quickstart and collect feedback within the
-documented platform limits. Future source changes need a new version and the
-review, exact-commit CI, tagged-installation, and public-access gates in
+Alpha.7 is published. Use the README quickstart with the prebuilt image and
+collect feedback from notification-worker tests within the documented platform
+limits. Future source changes need a new version and the gates in
 [Releasing](RELEASING.md#release-sequence).
 
 Keep earlier tags and historical release evidence immutable. These synthetic
-checks do not establish customer acceptance or production capacity. Do not
-publish Docker images.
+checks do not establish customer acceptance or production capacity. Publish
+images and the npm client only through the release workflows.
