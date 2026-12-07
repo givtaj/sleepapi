@@ -216,7 +216,8 @@ network access to download base images
 and Rust dependencies. The Rust compiler stays in the build stage, outside the
 runtime image.
 
-New releases distribute source and the Dockerfile, not prebuilt registry images.
+From alpha.7 on, each release also publishes a prebuilt Linux AMD64/ARM64 image at
+`ghcr.io/givtaj/sleepapi`.
 
 ### Configure and stop the container
 
