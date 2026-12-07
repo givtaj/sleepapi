@@ -2,19 +2,19 @@
 use std::{error::Error, time::Duration};
 
 use serde_json::json;
-use sleepapi_client::{CapturedMessage, Email, Run, SleepApi, Sms, Step};
+use sleepapi_client::{AttachedRun, CapturedMessage, Email, Run, SleepApi, Sms, Step};
 
 type Result<T> = std::result::Result<T, Box<dyn Error>>;
 
 fn welcome_email() -> Email {
     Email {
         to: "ada@example.test".into(),
-        subject: "Welcome".into(),
-        text: "Hello Ada".into(),
+        subject: "Welcome, Ada!".into(),
+        text: "Hello Ada, your account is ready.".into(),
     }
 }
 
-async fn welcome(run: &Run, email: &Email) -> Result<()> {
+async fn welcome(run: &AttachedRun, email: &Email) -> Result<String> {
     let mut reply = run.send_email(email).await?;
     if reply.status().as_u16() == 429 {
         let delay = reply
@@ -24,17 +24,25 @@ async fn welcome(run: &Run, email: &Email) -> Result<()> {
         tokio::time::sleep(Duration::from_secs(delay.to_str()?.parse()?)).await;
         reply = run.send_email(email).await?;
     }
-    if reply.status().as_u16() != 202
-        || reply.json::<serde_json::Value>().await? != json!({"id":"email_123"})
-    {
-        return Err("unexpected provider acknowledgement".into());
+    if reply.status().as_u16() != 202 {
+        return Err(format!("provider returned {}", reply.status()).into());
     }
-    Ok(())
+    #[derive(serde::Deserialize)]
+    struct Acknowledgement {
+        id: String,
+    }
+    let id = reply.json::<Acknowledgement>().await?.id;
+    if id.trim().is_empty() {
+        return Err("empty provider acknowledgement ID".into());
+    }
+    Ok(id)
 }
 
 async fn exercise_responses(run: &Run) -> Result<()> {
     let email = welcome_email();
-    welcome(run, &email).await?;
+    if welcome(run.sender(), &email).await? != "email_123" {
+        return Err("unexpected provider acknowledgement ID".into());
+    }
     let sms = Sms {
         to: "+12025550123".into(),
         text: "Your code is 1234".into(),
@@ -78,10 +86,22 @@ async fn main() -> Result<()> {
     let base = args
         .next()
         .unwrap_or_else(|| "http://127.0.0.1:3000".into());
+    const USAGE: &str = "usage: http_worker [base-url [--responses-only]] | --attached";
+    if base == "--attached" {
+        if args.next().is_some() {
+            return Err(USAGE.into());
+        }
+        let api = SleepApi::connect(&std::env::var("SLEEPAPI_BASE_URL")?)?;
+        let handle = serde_json::from_str(&std::env::var("SLEEPAPI_RUN")?)?;
+        let sender = api.attach_run(handle)?;
+        let id = welcome(&sender, &welcome_email()).await?;
+        println!("{}", json!({"state":"accepted","id":id}));
+        return Ok(());
+    }
     let responses_only = match args.next().as_deref() {
         None => false,
         Some("--responses-only") if args.next().is_none() => true,
-        _ => return Err("usage: http_worker [base-url [--responses-only]]".into()),
+        _ => return Err(USAGE.into()),
     };
     let api = SleepApi::connect(&base)?;
     let run = api

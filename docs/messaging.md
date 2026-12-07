@@ -184,6 +184,86 @@ For an existing vendor integration, the example configures the official Resend
 and Twilio clients with synthetic credentials and run-specific base URLs.
 Response fixtures supply the provider's JSON fields. [Run the vendor SDKs](../examples/provider-sdks/README.md)
 
+## Give a separate worker an existing run
+
+Let the test own the scenario and give the worker a sender for that run. Both
+processes must reach the same SleepAPI HTTP service. Each embedded WASM instance
+has its own run store.
+
+This Node.js parent launches the example worker from the repository root.
+It checks the email captures after the child exits, while the run is still open.
+
+```js
+import assert from "node:assert/strict";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
+import { connect } from "./packages/client/index.js";
+
+const exec = promisify(execFile);
+const baseUrl = process.env.SLEEPAPI_BASE_URL ?? "http://127.0.0.1:3000";
+await connect(baseUrl).withRun({
+  email: [{ status: 429, retryAfterSeconds: 1 }, { status: 202, body: { id: "email_123" } }],
+}, async run => {
+  const { stdout } = await exec(process.execPath, ["examples/messaging-js/standalone-worker.mjs"], {
+    env: { ...process.env, SLEEPAPI_BASE_URL: baseUrl, SLEEPAPI_RUN: JSON.stringify(run.handle("email")) },
+  });
+  assert.deepEqual(JSON.parse(stdout), { state: "accepted", id: "email_123" });
+  const attempts = await run.emailAttempts();
+  assert.deepEqual(attempts.map(a => a.status), [429, 202]);
+  assert.deepEqual(attempts[0].message, attempts[1].message);
+});
+```
+
+The handle contains `run_id` and `generation`, for example
+`{"run_id":"run-1","generation":1}`. Pass the service URL separately. A Node.js
+or TypeScript worker reads the handle at startup and injects the sender into
+its normal job handler.
+
+```js
+const api = connect(process.env.SLEEPAPI_BASE_URL);
+const sender = api.attachRun(JSON.parse(process.env.SLEEPAPI_RUN));
+const worker = createWelcomeEmailWorker({ sendEmail: sender.sendEmail });
+```
+
+A Rust worker can read the same JSON using `serde_json` and inject its sender.
+
+```rust
+use sleepapi_client::{RunHandle, SleepApi};
+use std::env;
+
+let api = SleepApi::connect(&env::var("SLEEPAPI_BASE_URL")?)?;
+let handle: RunHandle = serde_json::from_str(&env::var("SLEEPAPI_RUN")?)?;
+let sender = api.attach_run(handle)?;
+let response = sender.send_email(&email).await?;
+```
+
+For an SMS worker, configure an `sms` sequence, pass `run.handle("sms")`, and
+call `sender.sendSms(message)` or `sender.send_sms(&message).await?`. Each
+handle selects one run. Email and SMS sent through the same handle consume its
+steps in admission order. In JavaScript, `emailAttempts()` and `smsAttempts()`
+return captures for the named channel on its configured run. The corresponding
+receipt methods include all admissions on that run.
+
+In JavaScript, wait for the worker and inspect its submissions before the
+`withRun` callback settles and cleans up. A Rust parent can call
+`api.create_run(&steps).await?`, serialize `run.handle()` with `serde_json`,
+and call `run.delete().await?` after the worker finishes and the test inspects
+the captures. A native reset advances the generation, so a send using the old
+handle gets HTTP 409. An expired or deleted run returns HTTP 404. Discard handles
+when the server restarts because a new instance can reuse run IDs.
+
+With the server running and Node.js and Cargo installed, run the acceptance
+test. It launches a Node.js worker and a Rust worker in separate child
+processes and checks the welcome email retry for each.
+
+```sh
+node --test examples/messaging-js/separate-worker.test.mjs
+```
+
+[Acceptance test](../examples/messaging-js/separate-worker.test.mjs) ·
+[Node.js worker](../examples/messaging-js/standalone-worker.mjs) ·
+[Rust worker](../clients/rust/examples/http_worker.rs)
+
 ## Run in a browser or WASI host
 
 Build the embedded module once, then serve these files from the repository root.

@@ -41,6 +41,7 @@ def verify(address):
         (["node", "--test", "examples/messaging-js/welcome-retry.test.mjs"], 20),
         (["cargo", "run", "--manifest-path", "clients/rust/Cargo.toml",
           "--locked", "--example", "http_worker", "--", base], 300),
+        (["node", "--test", "examples/messaging-js/separate-worker.test.mjs"], 300),
         (["npm", "--prefix", "examples/provider-sdks", "test"], 30),
     ]
     for command, timeout in commands:

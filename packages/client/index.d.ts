@@ -47,10 +47,21 @@ export interface Receipt {
   provider_accepted?: boolean;
 }
 
-export interface MessagingRun {
-  providerBaseUrl(provider: "resend" | "twilio"): string;
+/** Serializable coordinates for one run on the connected SleepAPI server. */
+export interface RunHandle {
+  readonly run_id: string;
+  readonly generation: number;
+}
+
+export interface AttachedSender {
   sendEmail(message: Email, options?: { signal?: AbortSignal }): Promise<Response>;
   sendSms(message: Sms, options?: { signal?: AbortSignal }): Promise<Response>;
+}
+
+export interface MessagingRun extends AttachedSender {
+  /** Copy the handle for the configured channel while the withRun callback is active. */
+  handle(channel: "email" | "sms"): RunHandle;
+  providerBaseUrl(provider: "resend" | "twilio"): string;
   emailAttempts(): Promise<Attempt<"email", Email>[]>;
   smsAttempts(): Promise<Attempt<"sms", Sms>[]>;
   emailReceipts(): Promise<Receipt[]>;
@@ -58,6 +69,8 @@ export interface MessagingRun {
 }
 
 export interface SleepApi {
+  /** Both send methods target this handle. The controller owns setup and cleanup. */
+  attachRun(handle: RunHandle): AttachedSender;
   withRun<T>(config: RunConfig, callback: (run: MessagingRun) => T | Promise<T>): Promise<T>;
 }
 
