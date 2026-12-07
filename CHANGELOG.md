@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.1.1-alpha.7 — 2026-12-07
+
+The first release with a prebuilt image: `docker run ghcr.io/givtaj/sleepapi:0.1.1-alpha.7`
+for Linux AMD64 and ARM64, and the `@sleepapi/client` npm package.
 
 - Point an unmodified HTTP client at a run. Every request below
   `/runs/{run_id}/http/{generation}` takes the next step, whatever its method,

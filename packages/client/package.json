@@ -1,6 +1,6 @@
 {
   "name": "@sleepapi/client",
-  "version": "0.1.1-alpha.6",
+  "version": "0.1.1-alpha.7",
   "type": "module",
   "description": "Test email and SMS senders against a configured SleepAPI service",
   "license": "MIT",

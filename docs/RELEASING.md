@@ -222,9 +222,9 @@ Use this checklist for each release and include the final results in its notes:
 5. **Publish the approved GitHub prerelease using the tested tag.** Use the tag as
    the title, enable the prerelease flag, summarize the changes and limits, and link the
    README's Docker instructions. [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
-   Publish source and the Dockerfile, with no registry image. After verifying
-   signed-out release/source access and the fresh source-build installation,
-   update the quickstart's pinned source tag to the new version.
+   Publishing the release starts `container-images.yml` and `npm-client.yml`.
+   After both succeed and the image pulls anonymously, update the quickstart to
+   the new version.
 
 6. **Record completion.** Put the released commit, successful CI run, release URL,
    and fresh-install result in the GitHub prerelease notes linked from the
