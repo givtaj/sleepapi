@@ -1,5 +1,9 @@
 # SleepAPI messaging in Rust, embedded WebAssembly and WASI HTTP
 
+> **Frozen.** The WebAssembly and WASI targets keep working and stay tested,
+> but get no new features for now. The in-process Rust library is still
+> supported for embedding. See [Project status](../README.md#project-status).
+
 The `sleepapi-sim` crate runs a finite sequence of provider replies. Each application send consumes one step and captures the email or SMS submitted. An application controls retries. Use synthetic recipient details and content because the test can inspect the complete payload.
 
 ## Call it directly from Rust

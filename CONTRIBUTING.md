@@ -3,8 +3,13 @@
 Contributions are welcome: clearer documentation, reproducible bug reports,
 client examples, and focused fixes help make SleepAPI easier to use.
 
-SleepAPI is a local tool for testing HTTP delays, failures, and recovery. Start
-with the [quickstart](README.md#quickstart-two-failures-then-success) to try it.
+SleepAPI is a local tool for testing how email and SMS workers handle provider
+retries and lost acknowledgements, plus general HTTP delays and failures. Start
+with the [quickstart](README.md#quickstart-a-lost-acknowledgement) to try it.
+
+The WebAssembly and WASI builds in `portable/`, the browser playground, and the
+benchmark tooling are frozen for now: fixes are welcome, new features there are
+not. See [Project status](README.md#project-status).
 
 ## Before you start
 
@@ -37,13 +42,37 @@ python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
 ```
 
 For HTTP or lifecycle changes, also run the smoke and retry-client checks in
-[Develop](README.md#develop). That section includes Docker checks and explains
-the CI coverage. Add or update regression coverage for behavior changes, and
-update the relevant API documentation when the contract changes.
+[Develop](README.md#develop), including the Docker checks. Add or update
+regression coverage for behavior changes, and update the relevant API
+documentation when the contract changes.
 
 For documentation-only changes, check links and any commands or examples you
 change. You do not need to run unrelated benchmarks. Report the checks you ran
 and anything you could not verify; GitHub Actions runs the repository's CI.
+
+### What the checks cover
+
+The alpha smoke command launches and cleans up its own loopback processes. It
+checks response correctness, health responsiveness, and capacity recovery and
+prints a JSON receipt. The fixed workload and limits are local regression gates;
+they do not establish maximum throughput or production capacity.
+
+The retry-client example also launches and cleans up its own server with
+`--binary`. It checks bounded retries and reset/replay against the alpha.4 API
+contract; it can also target an existing loopback server with `--base-url`.
+See [client acceptance](docs/client-acceptance.md) for pinned-release instructions
+and the distinction between this example and external client acceptance.
+
+GitHub Actions runs only on Linux. It checks formatting, Clippy, tests, release
+builds, and source packaging on stable Rust, and tests the supported minimum Rust
+1.94.0. Separate native Linux `amd64` and `arm64` jobs build the Docker image and
+verify container HTTP behavior, CORS, and shutdown. CI builds images only for
+testing and never pushes them to a registry. Docker Desktop was also checked
+locally on macOS; Windows host integration and native Windows builds have not
+been tested. Process tests cover graceful drain, stalled request bodies,
+repeated signals, and blocking work at shutdown. A configured workflow is not
+evidence that a release candidate has passed: check the run for the exact
+release commit, as described in [Releasing](docs/RELEASING.md).
 
 ## Open a pull request
 
