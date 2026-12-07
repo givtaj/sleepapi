@@ -20,7 +20,7 @@ CAPABILITIES = frozenset({
     "delays", "status_codes", "recovery_runs", "run_reset", "run_receipts",
     "response_fixtures", "connection_drop", "truncated_response", "persistent_runs",
 })
-OPTIONAL_CAPABILITIES = frozenset({"accept_then_drop"})
+OPTIONAL_CAPABILITIES = frozenset({"accept_then_drop", "run_messages"})
 EXIT_CODES = {"supported": 0, "unsupported": 1, "unknown": 2}
 VERSION = re.compile(
     r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)"

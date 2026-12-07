@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Messaging playground · SleepAPI</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="playground.js"></script>
+</head>
+<body>
+  <header><span>SleepAPI</span> / Embedded WASM</header>
+  <main>
+    <h1>Messaging playground</h1>
+    <p>Send a test message through the simulator running in this browser.</p>
+    <div class="columns">
+      <form id="form">
+        <h2>Compose</h2>
+        <label>Channel<select id="channel"><option value="email">Email</option><option value="sms">SMS</option></select></label>
+        <label>Recipient<input id="recipient" required value="ada@example.test"></label>
+        <label id="subject-label">Subject<input id="subject" required value="Welcome"></label>
+        <label>Message<textarea id="message" rows="3" required>Hello Ada, your account is ready.</textarea></label>
+        <label>Provider behavior<select id="scenario">
+          <option value="retry">Rate limit, then accept</option>
+          <option value="accepted">Accept immediately</option>
+          <option value="lost">Accept, then lose the reply</option>
+        </select></label>
+        <button id="submit" disabled>Run simulation</button>
+      </form>
+      <section aria-labelledby="outcome-title">
+        <h2 id="outcome-title">Observed outcome</h2>
+        <div id="status" role="status">Loading the simulator…</div>
+        <ol id="observations"></ol>
+        <details id="details" hidden><summary>Captured messages and receipts</summary><pre id="capture"></pre></details>
+      </section>
+    </div>
+  </main>
+</body>
+</html>

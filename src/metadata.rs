@@ -32,6 +32,7 @@ pub(crate) async fn get(
                 "recovery_runs": true,
                 "run_reset": true,
                 "run_receipts": true,
+                "run_messages": true,
                 "response_fixtures": true,
                 "connection_drop": faults,
                 "accept_then_drop": faults,

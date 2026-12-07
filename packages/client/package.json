@@ -1,0 +1,18 @@
+{
+  "name": "@sleepapi/client",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Test email and SMS senders against a configured SleepAPI service",
+  "license": "MIT",
+  "exports": {
+    ".": {
+      "types": "./index.d.ts",
+      "default": "./index.js"
+    }
+  },
+  "files": ["index.js", "index.d.ts"],
+  "scripts": {
+    "test": "node --test test/client.test.mjs"
+  }
+}

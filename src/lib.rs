@@ -3,6 +3,7 @@ mod error;
 mod fixtures;
 mod json_object;
 mod metadata;
+mod providers;
 mod runs;
 mod scenario;
 pub mod transport;
@@ -63,6 +64,7 @@ pub fn router(config: Config) -> std::io::Result<Router> {
         .route("/sleep/park", sleep_route(WaitMethod::ThreadPark))
         .route("/simulate/{operation}", post(simulate))
         .merge(runs::routes())
+        .merge(providers::routes())
         .fallback(|| async { ApiError::new(StatusCode::NOT_FOUND, "route not found") })
         .method_not_allowed_fallback(|| async {
             ApiError::new(

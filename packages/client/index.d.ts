@@ -1,0 +1,64 @@
+export type Json = null | boolean | number | string | readonly Json[] | { readonly [key: string]: Json };
+
+export interface Step {
+  status: number;
+  durationMs?: number;
+  /** Encoded as a JSON response fixture, including when a string is supplied. */
+  body?: Json;
+  retryAfterSeconds?: number;
+  fault?: "connection_drop" | "accept_then_drop" | { type: "truncated_response"; afterBytes: number };
+}
+
+export interface RunConfig {
+  email?: readonly Step[];
+  sms?: readonly Step[];
+  ttlMs?: number;
+}
+
+export interface Sms {
+  to: string;
+  text: string;
+}
+
+export interface Email extends Sms {
+  subject: string;
+}
+
+export interface Attempt<C extends "email" | "sms", M> {
+  attempt: number;
+  channel: C;
+  /** Configured response status. A transport fault can prevent the client from observing it. */
+  status: number;
+  message: M;
+}
+
+export interface Receipt {
+  generation: number;
+  attempt: number;
+  sequence_step: number;
+  selected_status_code: number;
+  method: string;
+  requested_duration_ms: number;
+  outcome: "pending" | "completed" | "handler_cancelled" | "wait_failed" | "fault_injected";
+  elapsed_ms: number | null;
+  fault?: { type: "connection_drop" | "accept_then_drop" } | { type: "truncated_response"; after_bytes: number };
+  injection_stage?: "before_headers" | "after_body_prefix";
+  injected_body_bytes?: number;
+  provider_accepted?: boolean;
+}
+
+export interface MessagingRun {
+  providerBaseUrl(provider: "resend" | "twilio"): string;
+  sendEmail(message: Email, options?: { signal?: AbortSignal }): Promise<Response>;
+  sendSms(message: Sms, options?: { signal?: AbortSignal }): Promise<Response>;
+  emailAttempts(): Promise<Attempt<"email", Email>[]>;
+  smsAttempts(): Promise<Attempt<"sms", Sms>[]>;
+  emailReceipts(): Promise<Receipt[]>;
+  smsReceipts(): Promise<Receipt[]>;
+}
+
+export interface SleepApi {
+  withRun<T>(config: RunConfig, callback: (run: MessagingRun) => T | Promise<T>): Promise<T>;
+}
+
+export function connect(baseUrl: string | URL, options?: { fetch?: typeof globalThis.fetch }): SleepApi;

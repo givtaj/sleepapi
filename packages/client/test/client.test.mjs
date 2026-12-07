@@ -1,0 +1,175 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { connect } from "../index.js";
+import { createWelcomeEmailWorker } from "../../../examples/messaging-js/worker.mjs";
+
+const base = "http://sleepapi.test";
+const message = { to: "ada@example.test", subject: "Hello", text: "Hi" };
+const sms = { to: "+12025550123", text: "Hi" };
+
+function fakeServer(respond) {
+  const requests = [];
+  const client = connect(base, {
+    async fetch(url, init) {
+      const request = { path: new URL(url).pathname, method: init.method };
+      if (init.body !== undefined) request.json = JSON.parse(init.body);
+      requests.push(request);
+      return respond(request, requests.length);
+    },
+  });
+  return { client, requests };
+}
+
+const created = id => Response.json({ run_id: id, generation: 1 }, { status: 201 });
+const deleted = () => new Response(null, { status: 204 });
+
+test("connect rejects unusable bases and preserves an HTTPS reverse proxy prefix", async () => {
+  for (const invalid of ["localhost", "https://", "ftp://example.test", "file:///tmp/api",
+    "https://user@example.test", "https://:secret@example.test",
+    base + "/api?token=q", base + "/api#fragment", base + "/api?", base + "/api#"]) {
+    assert.throws(() => connect(invalid), TypeError);
+  }
+  const prefix = "https://example.test/test/%23api";
+  const calls = [];
+  const client = connect(new URL(prefix + "/"), {
+    async fetch(url, { method }) {
+      calls.push(url);
+      return method === "POST" ? created("mail") : deleted();
+    },
+  });
+  await client.withRun({ email: [{ status: 200 }] }, run => {
+    assert.equal(run.providerBaseUrl("resend"), prefix + "/runs/mail/providers/1/resend");
+  });
+  assert.deepEqual(calls, [prefix + "/runs", prefix + "/runs/mail"]);
+});
+
+test("senders carry complete envelopes, return raw responses, and use independent sequences", async () => {
+  const { client, requests } = fakeServer(({ path, method }, n) => {
+    if (path === "/runs") return created(n === 1 ? "mail" : "text");
+    if (path === "/runs/mail/email") {
+      return new Response("limited", { status: 429, headers: { "Retry-After": "1" } });
+    }
+    if (path === "/runs/text/sms") return Response.json({ id: "sms123" }, { status: 202 });
+    if (path === "/runs/mail/messages") {
+      return Response.json({ run_id: "mail", generation: 1,
+        messages: [{ attempt: 1, channel: "email", status: 429, message }] });
+    }
+    if (path === "/runs/text/receipts") {
+      return Response.json({ run_id: "text", generation: 1,
+        receipts: [{ attempt: 1, outcome: "completed" }] });
+    }
+    assert.equal(method, "DELETE");
+    return deleted();
+  });
+  let closedSender;
+  const result = await client.withRun({
+    email: [{ status: 429, durationMs: 5, retryAfterSeconds: 1, body: { error: "limited" } }],
+    sms: [{ status: 202, durationMs: 7, body: { id: "sms123" } }],
+    ttlMs: 10_000,
+  }, async run => {
+    const { sendEmail, sendSms } = run;
+    closedSender = sendEmail;
+    assert.equal(run.providerBaseUrl("resend"), base + "/runs/mail/providers/1/resend");
+    assert.equal(run.providerBaseUrl("twilio"), base + "/runs/text/providers/1/twilio");
+    const response = await sendEmail(message);
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get("Retry-After"), "1");
+    assert.equal(await response.text(), "limited");
+    assert.deepEqual(await (await sendSms(sms)).json(), { id: "sms123" });
+    assert.deepEqual((await run.emailAttempts()).map(a => a.message), [message]);
+    assert.equal((await run.smsReceipts())[0].outcome, "completed");
+    return 17;
+  });
+  assert.equal(result, 17);
+  await assert.rejects(closedSender(message), /closed/);
+  assert.deepEqual(requests[0].json, {
+    sequence: [{ status_code: 429, duration_ms: 5, fixture: {
+      content_type: "application/json", headers: { "retry-after": "1" }, body: '{"error":"limited"}',
+    } }],
+    ttl_ms: 10_000,
+  });
+  assert.deepEqual(requests[2].json, { generation: 1, message });
+  assert.deepEqual(requests[3].json, { generation: 1, message: sms });
+  assert.deepEqual(requests.slice(-2).map(r => [r.method, r.path]), [
+    ["DELETE", "/runs/mail"], ["DELETE", "/runs/text"],
+  ]);
+});
+
+test("a dropped send rejects exactly once and receipt inspection remains available", async () => {
+  const lost = new TypeError("fetch failed");
+  const { client, requests } = fakeServer(({ path, method }) => {
+    if (path === "/runs") return created("mail");
+    if (method === "DELETE") return deleted();
+    if (path === "/runs/mail/email") throw lost;
+    assert.equal(path, "/runs/mail/receipts");
+    return Response.json({ run_id: "mail", generation: 1,
+      receipts: [{ attempt: 1, outcome: "fault_injected", provider_accepted: true }] });
+  });
+  await client.withRun({ email: [{ status: 202, fault: "accept_then_drop" }] }, async run => {
+    await assert.rejects(run.sendEmail(message), error => error === lost);
+    await assert.rejects(run.sendSms(sms), /Configure a sms sequence/);
+    assert.equal((await run.emailReceipts())[0].provider_accepted, true);
+  });
+  assert.equal(requests.filter(r => r.path.endsWith("/email")).length, 1);
+  assert.deepEqual(requests[0].json.sequence[0].fault, { type: "accept_then_drop" });
+});
+
+test("a rejected second configuration releases the first run", async () => {
+  const { client, requests } = fakeServer(({ method }, n) => {
+    if (method === "DELETE") return deleted();
+    return n === 1 ? created("mail") : new Response("invalid sequence", { status: 422 });
+  });
+  await assert.rejects(client.withRun({ email: [{ status: 200 }], sms: [] }, () => {
+    assert.fail("callback ran after failed setup");
+  }), /Create sms run returned HTTP 422/);
+  assert.deepEqual(requests.at(-1), { path: "/runs/mail", method: "DELETE" });
+});
+
+test("callback and cleanup errors both surface and cleanup continues across channels", async () => {
+  const { client, requests } = fakeServer(({ path }, n) => {
+    if (path === "/runs") return created(String(n));
+    if (path === "/runs/1") return new Response("unavailable", { status: 500 });
+    return new Response(null, { status: 404 });
+  });
+  const applicationError = new Error("worker failure");
+  await assert.rejects(client.withRun({ email: [{ status: 200 }], sms: [{ status: 200 }] }, () => {
+    throw applicationError;
+  }), error => {
+    assert.ok(error instanceof AggregateError);
+    assert.equal(error.errors.length, 2);
+    assert.equal(error.errors[0], applicationError);
+    assert.match(error.errors[1].message, /Delete run returned HTTP 500/);
+    return true;
+  });
+  assert.deepEqual(requests.at(-1), { path: "/runs/2", method: "DELETE" });
+});
+
+test("a diagnostic snapshot for a different generation fails", async () => {
+  const { client } = fakeServer(({ path, method }) => {
+    if (path === "/runs") return created("mail");
+    if (method === "DELETE") return deleted();
+    return Response.json({ run_id: "mail", generation: 2, messages: [] });
+  });
+  await assert.rejects(client.withRun({ email: [{ status: 200 }] }, run => run.emailAttempts()),
+    /Unexpected SleepAPI messages snapshot/);
+});
+
+test("welcome worker applies its retry policy and defers ambiguous sends", async () => {
+  const waits = [];
+  const sent = [];
+  const worker = createWelcomeEmailWorker({
+    async sendEmail(email) {
+      sent.push(email);
+      if (sent.length === 1) return new Response(null, { status: 429, headers: { "Retry-After": "1" } });
+      if (sent.length === 2) return Response.json({ id: "welcome" }, { status: 202 });
+      throw new TypeError("fetch failed");
+    },
+    wait: async delay => waits.push(delay),
+  });
+  const user = { email: "ada@example.test", name: "Ada" };
+  assert.deepEqual(await worker.process(user), { state: "accepted", id: "welcome" });
+  assert.deepEqual(waits, [1000]);
+  assert.deepEqual(sent[0], sent[1]);
+  assert.deepEqual(await worker.process(user), { state: "needs_reconciliation" });
+  assert.equal(sent.length, 3);
+});
