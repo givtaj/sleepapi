@@ -76,7 +76,8 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
         });
         await checkControlResponse(response, `Create ${channel} run`);
         const { run_id: id, generation } = await response.json();
-        if (typeof id !== "string" || !id || !Number.isSafeInteger(generation)) {
+        if (typeof id !== "string" || !id || id === "." || id === ".." ||
+            !Number.isSafeInteger(generation) || generation < 1) {
           throw new Error("SleepAPI returned invalid run coordinates");
         }
         runs.set(channel, { path: `/runs/${encodeURIComponent(id)}`, id, generation });

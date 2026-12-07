@@ -173,3 +173,40 @@ test("welcome worker applies its retry policy and defers ambiguous sends", async
   assert.deepEqual(await worker.process(user), { state: "needs_reconciliation" });
   assert.equal(sent.length, 3);
 });
+
+test("invalid run coordinates stop setup before any send or cleanup using them", async () => {
+  for (const [run_id, generation] of [[".", 1], ["..", 1], ["mail", 0], ["mail", -1]]) {
+    const { client, requests } = fakeServer(() => Response.json({ run_id, generation }, { status: 201 }));
+    await assert.rejects(client.withRun({ email: [{ status: 202 }] }, () => {
+      assert.fail("unexpected callback");
+    }), /invalid run coordinates/);
+    assert.deepEqual(requests.map(r => [r.method, r.path]), [["POST", "/runs"]]);
+  }
+});
+
+test("incomplete or unidentifiable acknowledgements are deferred after one send", async () => {
+  const brokenBody = new ReadableStream({ start(stream) { stream.error(new TypeError("incomplete body")); } });
+  for (const response of [
+    new Response(brokenBody, { status: 202 }),
+    Response.json({}, { status: 202 }),
+    Response.json(null, { status: 202 }),
+  ]) {
+    let sends = 0;
+    const worker = createWelcomeEmailWorker({ sendEmail: async () => { sends++; return response; } });
+    assert.deepEqual(await worker.process({ name: "Ada", email: message.to }), { state: "needs_reconciliation" });
+    assert.equal(sends, 1);
+  }
+});
+
+test("the welcome worker does not retry early when Retry-After exceeds its timer range", async () => {
+  let sends = 0;
+  const worker = createWelcomeEmailWorker({
+    async sendEmail() {
+      sends++;
+      return new Response(null, { status: 429, headers: { "Retry-After": "2147484" } });
+    },
+    wait() { assert.fail("would overflow the JavaScript timer"); },
+  });
+  assert.deepEqual(await worker.process({ name: "Ada", email: message.to }), { state: "rejected", status: 429 });
+  assert.equal(sends, 1);
+});

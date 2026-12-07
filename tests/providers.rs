@@ -51,6 +51,12 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         (&sms_path, JSON, "{}", StatusCode::UNSUPPORTED_MEDIA_TYPE),
         (
             &sms_path,
+            "application/x-www-form-urlencoded-bogus",
+            sms,
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+        ),
+        (
+            &sms_path,
             FORM,
             "From=a&To=b",
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -114,7 +120,15 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         StatusCode::OK
     );
     assert_eq!(
-        request(&app, "POST", &sms_path, FORM, sms).await.0,
+        request(
+            &app,
+            "POST",
+            &sms_path,
+            "Application/X-WWW-Form-Urlencoded; charset=UTF-8",
+            sms
+        )
+        .await
+        .0,
         StatusCode::CREATED
     );
     let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;

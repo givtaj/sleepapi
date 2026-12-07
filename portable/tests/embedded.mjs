@@ -56,3 +56,51 @@ test("aborting a delayed lost reply records cancellation without acceptance", as
 test("embedded fetch validates raw Content-Type, JSON syntax and nested wire shapes", async () => {
   await assertPortableContract(await createEmbeddedFetch(wasm), embeddedBaseUrl);
 });
+
+test("an aborted streaming upload settles without consuming a step", async () => {
+  const localFetch = await createEmbeddedFetch(wasm);
+  const runsUrl = embeddedBaseUrl + "/runs";
+  const post = { method: "POST", headers: { "content-type": "application/json" } };
+  const created = await localFetch(runsUrl, {
+    ...post, body: JSON.stringify({ sequence: [{ status_code: 202 }] }),
+  });
+  const { run_id: id } = await created.json();
+  const runUrl = runsUrl + "/" + id;
+  try {
+    const abort = new AbortController();
+    let cancelled = false;
+    const body = new ReadableStream({ cancel() { cancelled = true; } });
+    const sending = localFetch(runUrl + "/email", {
+      ...post, body, duplex: "half", signal: abort.signal,
+    });
+    abort.abort();
+    await assert.rejects(sending, { name: "AbortError" });
+    assert.equal(cancelled, true);
+    const snapshot = await (await localFetch(runUrl + "/messages")).json();
+    assert.deepEqual(snapshot.messages, []);
+  } finally {
+    await localFetch(runUrl, { method: "DELETE" });
+  }
+});
+
+test("the 8 KiB limit is enforced while an upload is still open", async () => {
+  const localFetch = await createEmbeddedFetch(wasm);
+  const url = embeddedBaseUrl + "/runs";
+  const config = JSON.stringify({ sequence: [{ status_code: 202 }] }).padEnd(8192, " ");
+  const options = { method: "POST", headers: { "content-type": "application/json" } };
+  const accepted = await localFetch(url, { ...options, body: config });
+  assert.equal(accepted.status, 201);
+  const { run_id: id } = await accepted.json();
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new TextEncoder().encode(config));
+      controller.enqueue(new Uint8Array([32]));
+    },
+    cancel() { cancelled = true; },
+  });
+  const oversized = await localFetch(url, { ...options, body, duplex: "half" });
+  assert.equal(oversized.status, 413);
+  assert.equal(cancelled, true);
+  await localFetch(url + "/" + id, { method: "DELETE" });
+});

@@ -35,3 +35,22 @@ test("one welcome job honors Retry-After and retries the same email exactly once
     assert.deepEqual(attempts.map(a => a.message), [message, message]);
   });
 });
+
+test("the welcome worker defers a truncated acknowledgement after one submission", async () => {
+  const api = connect(process.env.SLEEPAPI_BASE_URL ?? "http://127.0.0.1:3000");
+  const truncated = {
+    status: 202,
+    durationMs: 0,
+    body: { id: "email_123" },
+    fault: { type: "truncated_response", afterBytes: 3 },
+  };
+  await api.withRun({ email: [truncated] }, async run => {
+    const worker = createWelcomeEmailWorker({ sendEmail: run.sendEmail });
+    const result = await worker.process({ name: "Ada", email: "ada@example.test" });
+    assert.deepEqual(result, { state: "needs_reconciliation" });
+    assert.equal((await run.emailAttempts()).length, 1);
+    const [receipt] = await run.emailReceipts();
+    assert.equal(receipt.outcome, "fault_injected");
+    assert.equal(receipt.injected_body_bytes, 3);
+  });
+});

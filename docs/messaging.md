@@ -103,7 +103,13 @@ a rate-limited welcome email, an SMS, and a lost acknowledgement. The focused
 test starts the worker **once**. It checks the retry delay, the `429 → 202`
 sequence, both captured messages (recipient, subject and text), and the final
 message ID. The test scripts `Retry-After: 3` and expects sends at 0 and
-3,000 ms on an injected clock. Both submissions go over HTTP.
+3,000 ms on an injected clock. Both submissions go over HTTP. Another test
+truncates the body after the server sends HTTP 202. The worker defers that
+send for reconciliation because it never received a complete message ID.
+
+The example retries once when the first 429 supplies a delay in whole seconds
+that fits a JavaScript timer. For a longer delay it returns the 429 to its
+caller, which can schedule the work later.
 
 Set `SLEEPAPI_BASE_URL` to use another local port in either command. The demo
 also accepts the base URL as its first argument. [Node demo](../examples/messaging-js/demo.mjs) · [Welcome email retry test](../examples/messaging-js/welcome-retry.test.mjs)

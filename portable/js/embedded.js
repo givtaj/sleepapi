@@ -20,6 +20,38 @@ function wait(ms, signal) {
   });
 }
 
+// Keep at most one byte beyond the portable HTTP body limit, just like the
+// WASI reader. Rust uses the extra byte to return its regular 413 response.
+async function readBody(request) {
+  if (!request.body) return new Uint8Array();
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(8193);
+  let length = 0;
+  function cancel() {
+    // An upload source can finish its own cleanup asynchronously.
+    reader.cancel(request.signal.reason).catch(() => {});
+  }
+  request.signal.addEventListener("abort", cancel, { once: true });
+  try {
+    while (length < bytes.length) {
+      const { done, value } = await reader.read();
+      request.signal.throwIfAborted();
+      if (done) return bytes.subarray(0, length);
+      if (!ArrayBuffer.isView(value) || Object.prototype.toString.call(value) !== "[object Uint8Array]") {
+        throw new TypeError("Expected bytes in the request body");
+      }
+      const chunk = value.subarray(0, bytes.length - length);
+      bytes.set(chunk, length);
+      length += chunk.byteLength;
+    }
+    cancel();
+    return bytes;
+  } finally {
+    request.signal.removeEventListener("abort", cancel);
+    reader.releaseLock();
+  }
+}
+
 /** Create a fetch implementation backed by an isolated Rust simulator.
  * Pass wasm bytes in Node or let the generated glue load its sibling .wasm in a browser.
  */
@@ -37,7 +69,7 @@ export async function createEmbeddedFetch(wasm) {
     const url = new URL(request.url);
     if (url.origin !== origin) throw new TypeError("Unexpected embedded SleepAPI origin");
     request.signal.throwIfAborted();
-    const bytes = new Uint8Array(await request.arrayBuffer());
+    const bytes = await readBody(request);
     request.signal.throwIfAborted();
     const action = JSON.parse(service.begin(request.method, url.pathname, bytes, performance.now(), request.headers.get("content-type") ?? ""));
     if (action.token) {

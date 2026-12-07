@@ -2,10 +2,10 @@
 use axum::{
     Form, Json, Router,
     extract::{
-        Path, State,
-        rejection::{FormRejection, JsonRejection, PathRejection},
+        FromRequest, Path, Request, State,
+        rejection::{JsonRejection, PathRejection},
     },
-    http::{StatusCode, Version},
+    http::{HeaderValue, StatusCode, Version, header},
     response::Response,
     routing::post,
 };
@@ -79,10 +79,31 @@ async fn twilio(
     path: Result<Path<(String, u64, String)>, PathRejection>,
     version: Version,
     connection: Connection,
-    payload: Result<Form<TwilioSms>, FormRejection>,
+    mut request: Request,
 ) -> Result<Response, ApiError> {
     let Path((id, generation, _account)) = path.map_err(invalid_path)?;
-    let Form(sms) = payload.map_err(|error| ApiError::new(error.status(), error.body_text()))?;
+    let media = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<mime::Mime>().ok());
+    if !media
+        .is_some_and(|media| media.essence_str() == mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
+    {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "expected application/x-www-form-urlencoded",
+        ));
+    }
+    // Axum Form checks the raw header with a case-sensitive prefix match.
+    // Normalize the verified media type before delegating body limits and decoding.
+    request.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/x-www-form-urlencoded"),
+    );
+    let Form(sms) = Form::<TwilioSms>::from_request(request, &state)
+        .await
+        .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
     require_addresses(&sms.from, &sms.to)?;
     let message = Message::Sms(Sms {
         to: sms.to,

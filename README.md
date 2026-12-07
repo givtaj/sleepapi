@@ -27,7 +27,7 @@ accepting the email and dropping the reply. [Run the Node.js and React examples]
 
 ## Quickstart: two failures, then success
 
-Each recovery attempt sends `POST /runs/{run_id}/attempts` with the run's current
+In this quickstart the client sends `POST /runs/{run_id}/attempts` with the run's current
 generation in a JSON object, such as `{"generation":1}`. To exercise an existing
 client's retry policy, its request builder must be able to send that method,
 path, and body. The [Python retry-client example](docs/client-acceptance.md)
