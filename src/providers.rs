@@ -87,8 +87,8 @@ async fn twilio(
         .get(header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .and_then(|value| value.parse::<mime::Mime>().ok());
-    if !media
-        .is_some_and(|media| media.essence_str() == mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
+    if media
+        .is_none_or(|media| media.essence_str() != mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
     {
         return Err(ApiError::new(
             StatusCode::UNSUPPORTED_MEDIA_TYPE,
