@@ -163,8 +163,7 @@ and Rust dependencies. The Rust compiler stays in the build stage, outside the
 runtime image.
 
 For a version-pinned build, use the [quickstart](#1-start-sleepapi).
-From alpha.7 on, each release also publishes a prebuilt Linux AMD64/ARM64 image at
-`ghcr.io/givtaj/sleepapi`.
+New releases distribute source and the Dockerfile, not prebuilt registry images.
 
 ### Configure and stop the container
 
