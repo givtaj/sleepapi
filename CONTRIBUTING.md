@@ -4,7 +4,7 @@ Contributions are welcome: clearer documentation, reproducible bug reports,
 client examples, and focused fixes help make SleepAPI easier to use.
 
 SleepAPI is a local tool for testing HTTP delays, failures, and recovery. Start
-with the [quickstart](README.md#quickstart-two-failures-then-success) to try it.
+with the [first request](README.md#make-your-first-request) to try it.
 
 ## Before you start
 
@@ -17,7 +17,8 @@ the problem and intended behavior first so the scope can be discussed.
 
 Fork the repository, clone your fork, and create a branch from current `main`.
 Install Rust 1.94 or newer and Python 3 for the development checks. Docker is
-needed for container checks; `curl` and `jq` are used by the README quickstart.
+needed for container checks. The first request uses curl, and the manual
+retry walkthrough also uses jq.
 
 From your checkout, start the server with:
 

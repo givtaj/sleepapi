@@ -22,8 +22,47 @@ a Rust HTTP client, and a Rust library you can embed directly. Run an email
 through a `429 → 202` retry, inspect both submissions, or simulate a provider
 accepting the email and dropping the reply. [Run the Node.js and React examples](docs/messaging.md#run-the-nodejs-and-react-examples) · [Messaging guide](docs/messaging.md)
 
-[Quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
+[First request](#make-your-first-request) · [Choose a client test](docs/README.md) ·
+[Retry quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
 [Configuration](#configuration) · [Development](#develop) · [Contributing](CONTRIBUTING.md)
+
+## Make your first request
+
+From this source directory, start SleepAPI with Rust 1.94 or newer:
+
+```sh
+cargo run --locked
+```
+
+For Docker, follow [Start SleepAPI](#1-start-sleepapi). Wait for
+`sleepapi listening`, then send one request from a second terminal:
+
+```sh
+curl -sS -i http://127.0.0.1:3000/sleep/tokio \
+  -H 'Content-Type: application/json' \
+  -d '{"scenario":"rate_limited"}'
+```
+
+Expect HTTP `429`, a `Retry-After: 1` header and the error code
+`rate_limited`. This preset returns the same response each time.
+
+### Watch a client retry
+
+With the server running, use Python 3.9 or newer to run the example from
+this checkout:
+
+```sh
+python3 examples/retry-client.py --base-url http://127.0.0.1:3000 --summary
+```
+
+The example shows the client's `503 → 503 → 200` recovery and how it handles
+a dropped connection and a truncated response. It repeats both runs after
+reset and ends with `PASS  Verified 12 server receipts and deleted 2 runs.`
+With the script from the alpha.6 archive, omit `--summary` and look for
+`"passed": true` in the JSON report.
+
+[Choose another client test](docs/README.md), or stop the native server with
+Ctrl-C. For Docker, use `docker stop --timeout 7 sleepapi`.
 
 ## Quickstart: two failures, then success
 
