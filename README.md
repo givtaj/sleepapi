@@ -225,10 +225,19 @@ application grace period is five seconds; keep Docker's stop timeout longer than
 `SLEEPAPI_SHUTDOWN_GRACE_MS` when overriding that setting. Docker forwards SIGTERM
 to the binary running as PID 1.
 
+With `--rm`, stopping the container also removes it, so the next `docker run`
+can reuse the name and port. If `docker run` reports that the name `/sleepapi`
+is already in use, or that port 3000 is already allocated, an earlier container
+is still running: for example, its terminal was closed without stopping it, or
+the Compose service below is up. Stop it with `docker stop --timeout 7 sleepapi`
+(or `docker compose down`) and start again.
+
 ### Use with Docker Compose
 
 The repository's [`compose.yaml`](compose.yaml) runs the same image, so
-`docker compose up` in a checkout starts it on `http://127.0.0.1:3000`. To test
+`docker compose up` in a checkout starts it on `http://127.0.0.1:3000`. Ctrl-C
+stops the container but keeps it and the project network for the next
+`docker compose up`; run `docker compose down` to remove both. To test
 another service against SleepAPI, add it to your own Compose file. Other
 services reach it by service name, at `http://sleepapi:3000`:
 
