@@ -2,12 +2,12 @@
   "schema_version": 1,
   "scope": "synthetic worker on loopback",
   "passed": true,
-  "observed_at": "2026-11-25T10:18:09.252052+00:00",
+  "observed_at": "2026-12-09T02:05:20.885784+00:00",
   "installed": {
-    "binary_sha256": "baea586e0c0657ac58f7b4d2b256c1af79960855d7f23836a0166cee57d6dc00",
+    "binary_sha256": "e174784ed08c6e4dbd7ae8544e7a1db5b6025750d11d61964bfe1449ee1572fd",
     "software": {
       "name": "sleepapi",
-      "version": "0.1.1-alpha.6"
+      "version": "0.1.1-alpha.7"
     },
     "capabilities": {
       "connection_drop": true,
@@ -32,7 +32,7 @@
           }
         ],
         "initial_worker": {
-          "pid": 45872,
+          "pid": 2083,
           "send": {
             "response_bytes": 0,
             "http_status": null,
@@ -44,7 +44,7 @@
           "receipts": [
             {
               "attempt": 1,
-              "elapsed_ms": 1.2073749999999999,
+              "elapsed_ms": 1.135574,
               "fault": {
                 "type": "connection_drop"
               },
@@ -69,7 +69,7 @@
           "status": "ambiguous"
         },
         "restarted_worker": {
-          "pid": 45873,
+          "pid": 2084,
           "loaded_intent": {
             "intent_id": "synthetic-intent",
             "run_id": "run-1",
@@ -84,9 +84,9 @@
               "provider_accepted": false,
               "acceptance_source": "sleepapi_receipt",
               "send": {
-                "response_bytes": 335,
+                "response_bytes": 337,
                 "http_status": 200,
-                "body_bytes": 207,
+                "body_bytes": 209,
                 "connection_end": "eof"
               }
             },
@@ -112,7 +112,7 @@
           "receipts": [
             {
               "attempt": 1,
-              "elapsed_ms": 1.2073749999999999,
+              "elapsed_ms": 1.135574,
               "fault": {
                 "type": "connection_drop"
               },
@@ -128,7 +128,7 @@
             },
             {
               "attempt": 2,
-              "elapsed_ms": 1.135666,
+              "elapsed_ms": 1.110167,
               "generation": 1,
               "method": "tokio_sleep",
               "outcome": "completed",
@@ -159,7 +159,7 @@
           }
         ],
         "initial_worker": {
-          "pid": 45874,
+          "pid": 2085,
           "send": {
             "response_bytes": 0,
             "http_status": null,
@@ -171,7 +171,7 @@
           "receipts": [
             {
               "attempt": 1,
-              "elapsed_ms": 1.187917,
+              "elapsed_ms": 1.165249,
               "fault": {
                 "type": "accept_then_drop"
               },
@@ -196,7 +196,7 @@
           "status": "ambiguous"
         },
         "restarted_worker": {
-          "pid": 45875,
+          "pid": 2086,
           "loaded_intent": {
             "intent_id": "synthetic-intent",
             "run_id": "run-2",
@@ -233,7 +233,7 @@
           "receipts": [
             {
               "attempt": 1,
-              "elapsed_ms": 1.187917,
+              "elapsed_ms": 1.165249,
               "fault": {
                 "type": "accept_then_drop"
               },
@@ -249,6 +249,131 @@
             }
           ],
           "run_id": "run-2"
+        },
+        "cleanup": "deleted_and_absent"
+      },
+      {
+        "name": "installed_naive_accept_then_drop",
+        "run_id": "run-3",
+        "generation": 1,
+        "sequence": [
+          {
+            "status_code": 200,
+            "duration_ms": 0,
+            "fault": {
+              "type": "accept_then_drop"
+            }
+          },
+          {
+            "status_code": 200,
+            "duration_ms": 0
+          }
+        ],
+        "initial_worker": {
+          "pid": 2087,
+          "send": {
+            "response_bytes": 0,
+            "http_status": null,
+            "connection_end": "eof"
+          }
+        },
+        "receipts_before_restart": {
+          "generation": 1,
+          "receipts": [
+            {
+              "attempt": 1,
+              "elapsed_ms": 1.156863,
+              "fault": {
+                "type": "accept_then_drop"
+              },
+              "generation": 1,
+              "injected_body_bytes": 0,
+              "injection_stage": "before_headers",
+              "method": "tokio_sleep",
+              "outcome": "fault_injected",
+              "provider_accepted": true,
+              "requested_duration_ms": 0,
+              "selected_status_code": 200,
+              "sequence_step": 1
+            }
+          ],
+          "run_id": "run-3"
+        },
+        "worker_state_before_restart": {
+          "intent_id": "synthetic-intent",
+          "run_id": "run-3",
+          "generation": 1,
+          "attempt": 1,
+          "status": "ambiguous"
+        },
+        "restarted_worker": {
+          "pid": 2088,
+          "loaded_intent": {
+            "intent_id": "synthetic-intent",
+            "run_id": "run-3",
+            "generation": 1,
+            "attempt": 1,
+            "status": "ambiguous"
+          },
+          "polls": [
+            {
+              "number": 1,
+              "decision": "resend_without_checking",
+              "send": {
+                "response_bytes": 337,
+                "http_status": 200,
+                "body_bytes": 209,
+                "connection_end": "eof"
+              }
+            },
+            {
+              "number": 2,
+              "decision": "already_resolved"
+            },
+            {
+              "number": 3,
+              "decision": "already_resolved"
+            }
+          ]
+        },
+        "worker_state_after_restart": {
+          "intent_id": "synthetic-intent",
+          "run_id": "run-3",
+          "generation": 1,
+          "attempt": 1,
+          "status": "resolved"
+        },
+        "receipts_after_restart": {
+          "generation": 1,
+          "receipts": [
+            {
+              "attempt": 1,
+              "elapsed_ms": 1.156863,
+              "fault": {
+                "type": "accept_then_drop"
+              },
+              "generation": 1,
+              "injected_body_bytes": 0,
+              "injection_stage": "before_headers",
+              "method": "tokio_sleep",
+              "outcome": "fault_injected",
+              "provider_accepted": true,
+              "requested_duration_ms": 0,
+              "selected_status_code": 200,
+              "sequence_step": 1
+            },
+            {
+              "attempt": 2,
+              "elapsed_ms": 1.105362,
+              "generation": 1,
+              "method": "tokio_sleep",
+              "outcome": "completed",
+              "requested_duration_ms": 0,
+              "selected_status_code": 200,
+              "sequence_step": 2
+            }
+          ],
+          "run_id": "run-3"
         },
         "cleanup": "deleted_and_absent"
       }
