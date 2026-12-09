@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1-alpha.8 — 2026-12-10
+
+The image now reports its own health and rejects unknown arguments.
 
 - The image has a Docker health check, so `docker ps` reports `healthy`, Compose
   `depends_on: condition: service_healthy` works, and GitHub Actions service
@@ -9,6 +11,8 @@
 - `sleepapi --help` prints usage, and unknown arguments now exit with status 64
   instead of being ignored.
 - Add a `compose.yaml` and document Docker Compose and GitHub Actions use.
+- Add the `sleepapi` Rust crate in `crates/sleepapi` for simulating email, SMS
+  and other outbound requests in tests. It is not on crates.io yet.
 
 ## 0.1.1-alpha.7 — 2026-12-07
 
