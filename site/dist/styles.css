@@ -107,7 +107,7 @@ h1 em { font: italic 1.14em/.78 "Instrument Serif", Georgia, serif; color: var(-
 .expected { border-top: 1px dashed #c3c6b8; font-size: .86rem; color: var(--muted); }
 .expected code { color: #30482c; }
 .docs-section { padding-block: 56px 66px; }
-.doc-links { margin-top: 25px; display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 32px; }
+.doc-links { margin-top: 25px; display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 32px; }
 .doc-links a { border-top: 1px solid #9ea397; padding-top: 15px; }
 .doc-links strong, .doc-links span { display: block; }
 .doc-links strong { font-size: 1.12rem; font-weight: 620; letter-spacing: -.025em; text-decoration: underline; text-decoration-color: #a7aa9e; text-underline-offset: 4px; }
@@ -121,6 +121,7 @@ h1 em { font: italic 1.14em/.78 "Instrument Serif", Georgia, serif; color: var(-
   h1 { font-size: clamp(3.7rem, 7.3vw, 4.7rem); }
   .demo-body { padding-inline: 16px; }
   .run-grid { gap: 36px; }
+  .doc-links { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 28px 32px; }
 }
 @media (max-width: 740px) {
   .wrap { width: calc(100% - 40px); }
@@ -186,6 +187,9 @@ h1 em { font: italic 1.14em/.78 "Instrument Serif", Georgia, serif; color: var(-
 .command-top .sdk-tabs button { border: 0; padding: 3px 10px; border-radius: 3px; }
 .command-top .sdk-tabs button[aria-selected="true"] { background: var(--ink); color: var(--paper); }
 .footer-note { text-align: center; }
+.rust-section { border-bottom: 1px solid var(--line); }
+.expected a { text-decoration: underline; text-underline-offset: .2em; }
+.expected a:hover { color: var(--accent); }
 @media (max-width: 740px) {
   .command-card pre { font-size: .8rem; }
   .sdk-card .sdk-tabs { order: 3; margin-left: 0; }
