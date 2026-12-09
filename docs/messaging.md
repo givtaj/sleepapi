@@ -78,16 +78,11 @@ to send again.
 Start the server in one terminal.
 
 ```sh
-cargo run --locked --bin sleepapi
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
 ```
 
-This requires Rust 1.94 or later. Leave the server running on
-`http://127.0.0.1:3000`. To start it with Docker, use the following commands.
-
-```sh
-docker build -t sleepapi:local .
-docker run --rm --name sleepapi-messaging -p 127.0.0.1:3000:3000 sleepapi:local
-```
+Leave the server running on `http://127.0.0.1:3000`. To run the current source
+instead, use `cargo run --locked --bin sleepapi` with Rust 1.94 or later.
 
 ### Node.js demo and retry test
 

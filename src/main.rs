@@ -1,4 +1,10 @@
-use std::{io, thread, time::Duration};
+use std::{
+    io::{self, Read, Write},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
+    process::ExitCode,
+    thread,
+    time::Duration,
+};
 
 use sleepapi::{
     Config, router,
@@ -8,13 +14,79 @@ use tokio::{runtime::Builder, sync::oneshot};
 use tracing_appender::non_blocking::NonBlockingBuilder;
 use tracing_subscriber::EnvFilter;
 
-fn main() -> Result<(), Box<dyn std::error::Error>> {
+const USAGE: &str = "Usage: sleepapi [healthcheck]
+
+With no argument, start the server. Configure it with SLEEPAPI_* environment
+variables. `healthcheck` asks the server configured by SLEEPAPI_ADDR for
+GET /health and exits 0 only if it answers 200.";
+
+/// `EX_USAGE` from sysexits.h. Exit code 2 already means a forced shutdown.
+const USAGE_ERROR: u8 = 64;
+
+fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let arguments: Vec<_> = arguments.iter().map(|argument| argument.to_str()).collect();
+    match arguments[..] {
+        [] => {}
+        [Some("healthcheck")] => {
+            let address = Config::from_env()?.bind_addr;
+            return Ok(match healthcheck(address) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("sleepapi healthcheck failed for {address}: {error}");
+                    ExitCode::FAILURE
+                }
+            });
+        }
+        [Some("--help" | "-h")] => {
+            // A closed pipe is not worth a panic.
+            let _ = writeln!(io::stdout(), "{USAGE}");
+            return Ok(ExitCode::SUCCESS);
+        }
+        _ => {
+            eprintln!("{USAGE}");
+            return Ok(ExitCode::from(USAGE_ERROR));
+        }
+    }
     let config = Config::from_env()?;
     Builder::new_current_thread()
         .enable_all()
         .build()?
         .block_on(supervise(config))?;
-    Ok(())
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Probe `GET /health` on the configured listener, for container health checks
+/// in an image that has no shell or HTTP client. A wildcard listen address is
+/// reached through loopback of the same family.
+fn healthcheck(mut address: SocketAddr) -> io::Result<()> {
+    const TIMEOUT: Duration = Duration::from_secs(2);
+    if address.ip().is_unspecified() {
+        address.set_ip(match address.ip() {
+            IpAddr::V4(_) => Ipv4Addr::LOCALHOST.into(),
+            IpAddr::V6(_) => Ipv6Addr::LOCALHOST.into(),
+        });
+    }
+    let mut stream = TcpStream::connect_timeout(&address, TIMEOUT)?;
+    stream.set_read_timeout(Some(TIMEOUT))?;
+    stream.set_write_timeout(Some(TIMEOUT))?;
+    stream.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
+    // `Connection: close` makes the reply end at EOF. Reading all of it lets the
+    // server finish a normal exchange instead of seeing the probe reset it.
+    let mut reply = Vec::new();
+    stream.take(4096).read_to_end(&mut reply)?;
+    if reply.starts_with(b"HTTP/1.1 200 ") {
+        Ok(())
+    } else {
+        let status_line = reply
+            .split(|byte| *byte == b'\r')
+            .next()
+            .unwrap_or_default();
+        Err(io::Error::other(format!(
+            "unexpected response: {}",
+            String::from_utf8_lossy(status_line)
+        )))
+    }
 }
 
 async fn supervise(config: Config) -> io::Result<()> {

@@ -78,7 +78,17 @@ jobs:
       - name: Build Linux image
         run: docker build --platform ${{ matrix.platform }} --tag sleepapi:ci .
       - name: Verify container HTTP and shutdown
-        run: python3 scripts/docker-smoke.py sleepapi:ci --metadata
+        run: python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
+      - name: Verify the Compose file with this image
+        run: |
+          # compose.yaml pins the published tag. Point that name at the CI
+          # build for this step only; nothing here pulls or pushes it.
+          image=$(docker compose config --images)
+          docker tag sleepapi:ci "$image"
+          docker compose up --detach --wait --wait-timeout 30 --pull never
+          curl -fsS http://127.0.0.1:3000/health
+          docker compose down --timeout 7
+          docker image rm "$image"
       - name: Verify benchmark container ownership and cleanup
         run: python3 -B scripts/benchmark-ownership-smoke.py sleepapi:ci
       - name: Set up Node.js for messaging tests

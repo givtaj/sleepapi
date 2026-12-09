@@ -41,7 +41,8 @@ docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0
 ```
 
 Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
-and ARM64 hosts. To build from source instead, see [Run with Docker](#run-with-docker)
+and ARM64 hosts. To build from source instead, see
+[Build the current source](#build-the-current-source)
 or run `cargo run --locked --bin sleepapi` from a checkout with Rust 1.94 or newer.
 
 ### 2. Script the provider: rate limit, then accept and drop the reply
@@ -188,13 +189,108 @@ a status such as `202`. This version has no background-job queue or polling API.
 
 ## Run with Docker
 
-The container targets are Linux `amd64` and `arm64`. Use Docker Engine on Linux or Docker
-Desktop in Linux-container mode on macOS and Windows; Rust is not needed on the
-host. Docker runs the API locally; it does not connect to a hosted SleepAPI service.
+Each release from alpha.7 on publishes a prebuilt image at
+`ghcr.io/givtaj/sleepapi` for Linux `amd64` and `arm64`. Use Docker Engine on
+Linux or Docker Desktop in Linux-container mode on macOS and Windows; Rust is
+not needed on the host. Docker runs the API locally; it does not connect to a
+hosted SleepAPI service.
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+```
+
+The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
+The command above exposes it only on your host's loopback address; to use
+another host port, change the first number, as in `-p 127.0.0.1:3100:3000`.
+Pin a version tag in tests and CI. `latest` follows the newest release.
+
+### Configure and stop the container
+
+Pass the [configuration](#configuration) variables with `-e`:
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
+  -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
+  -e SLEEPAPI_MAX_IN_FLIGHT=128 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+```
+
+The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
+Leave it as it is and choose the host address and port with `-p`. The server
+keeps runs in memory and writes no files, so no volume is needed and the
+container also works with `--read-only`.
+
+Stop it from another terminal with `docker stop --timeout 7 sleepapi`. The default
+application grace period is five seconds; keep Docker's stop timeout longer than
+`SLEEPAPI_SHUTDOWN_GRACE_MS` when overriding that setting. Docker forwards SIGTERM
+to the binary running as PID 1.
+
+### Use with Docker Compose
+
+The repository's [`compose.yaml`](compose.yaml) runs the same image, so
+`docker compose up` in a checkout starts it on `http://127.0.0.1:3000`. To test
+another service against SleepAPI, add it to your own Compose file. Other
+services reach it by service name, at `http://sleepapi:3000`:
+
+```yaml
+services:
+  sleepapi:
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+    ports:
+      - "127.0.0.1:3000:3000"
+    stop_grace_period: 7s
+
+  worker:
+    build: .
+    environment:
+      PROVIDER_BASE_URL: http://sleepapi:3000
+    depends_on:
+      - sleepapi
+```
+
+### Use in GitHub Actions
+
+Run it as a service container next to the job's steps:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      sleepapi:
+        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+        ports:
+          - 3000:3000
+    steps:
+      - uses: actions/checkout@v6
+      - run: curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health
+      - run: npm test
+```
+
+### Wait until it is ready
+
+The server is ready when `GET /health` returns `200`, usually well under a
+second after the container starts. With the alpha.7 image, poll that URL as the
+workflow above does.
+
+Images built from the current source, and releases after alpha.7, also include
+a Docker health check that runs `sleepapi healthcheck` inside the container.
+With those images, `docker ps` shows `healthy`, a GitHub Actions service
+container is ready before the first step runs, and Compose can order startup:
+
+```yaml
+    depends_on:
+      sleepapi:
+        condition: service_healthy
+```
+
+The probe is a short-lived process that Docker starts in the container every
+ten seconds. To leave it out of a timing-sensitive run, start the container
+with `docker run --no-healthcheck`.
 
 ### Build the current source
 
-Build locally using Docker's configured platform defaults:
+To run unreleased changes, build the image yourself:
 
 ```sh
 git clone https://github.com/givtaj/sleepapi.git
@@ -203,29 +299,10 @@ docker build -t sleepapi:dev .
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:dev
 ```
 
-The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
-The command above exposes it only on your host's loopback address. The same
-Dockerfile serves both Intel/AMD and ARM64 hosts. The `dev` tag describes your
+The same Dockerfile serves both Intel/AMD and ARM64 hosts. The `dev` tag describes your
 local checkout, which may differ from a released version. Building requires
-network access to download base images
-and Rust dependencies. The Rust compiler stays in the build stage, outside the
-runtime image.
-
-From alpha.7 on, each release also publishes a prebuilt Linux AMD64/ARM64 image at
-`ghcr.io/givtaj/sleepapi`.
-
-### Configure and stop the container
-
-After building `sleepapi:dev` above, configure it with environment variables:
-
-```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 sleepapi:dev
-```
-
-Stop it from another terminal with `docker stop --timeout 7 sleepapi`. The default
-application grace period is five seconds; keep Docker's stop timeout longer than
-`SLEEPAPI_SHUTDOWN_GRACE_MS` when overriding that setting. Docker forwards SIGTERM
-to the binary running as PID 1.
+network access to download base images and Rust dependencies. The Rust compiler
+stays in the build stage, outside the runtime image.
 
 ## Run with Rust
 
@@ -423,8 +500,13 @@ to scheduling and timer resolution; this is not a precise benchmarking clock.
 Allow your frontend's exact origin to enable cross-origin JSON requests:
 
 ```sh
-SLEEPAPI_CORS_ORIGINS=http://localhost:5173 cargo run
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
+  -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
 ```
+
+From a source checkout, the equivalent is
+`SLEEPAPI_CORS_ORIGINS=http://localhost:5173 cargo run --locked`.
 
 From that frontend:
 
@@ -451,23 +533,37 @@ credentials are not enabled. CORS controls browser access; it is not authenticat
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
-| `SLEEPAPI_ADDR` | `127.0.0.1:3000` | Listen IP and port (IPv6 uses `[::1]:3000`) |
+| `SLEEPAPI_ADDR` | `127.0.0.1:3000`; `0.0.0.0:3000` in the Docker image | Listen IP and port (IPv6 uses `[::1]:3000`) |
 | `SLEEPAPI_MAX_DURATION_MS` | `30000` | Maximum requested wait; `1`–`3600000` |
 | `SLEEPAPI_MAX_IN_FLIGHT` | `64` | Shared active-wait limit; `1`–`1024` |
 | `SLEEPAPI_SHUTDOWN_GRACE_MS` | `5000` | Time to drain after first Ctrl-C/SIGTERM; `1`–`60000` |
 | `SLEEPAPI_CORS_ORIGINS` | Empty | Comma-separated exact frontend origins; empty disables CORS |
 | `RUST_LOG` | `sleepapi=info` | Tracing filter |
 
+With Docker, pass each variable with `-e` and choose the host port with `-p`:
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
+  -e SLEEPAPI_MAX_DURATION_MS=60000 \
+  -e SLEEPAPI_MAX_IN_FLIGHT=128 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+```
+
+From a source checkout:
+
 ```sh
 SLEEPAPI_ADDR=127.0.0.1:3100 \
 SLEEPAPI_MAX_DURATION_MS=60000 \
 SLEEPAPI_MAX_IN_FLIGHT=128 \
-cargo run
+cargo run --locked
 ```
 
 If the configured maximum is below the default 400 ms, provide `duration_ms`
 explicitly. Invalid configuration stops startup. The server defaults to loopback;
 it is a local development tool with no authentication.
+
+`sleepapi healthcheck` requests `/health` from the server at `SLEEPAPI_ADDR`
+and exits `0` only when it answers `200`. The image's Docker health check uses it.
 
 Stateless simulation requests and recovery-run attempts share the same capacity
 pool. Run creation, inspection, reset, and deletion do not consume simulation
@@ -539,7 +635,7 @@ Run the container checks locally with Docker and Python 3:
 
 ```sh
 docker build -t sleepapi:ci .
-python3 scripts/docker-smoke.py sleepapi:ci --metadata
+python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
 ```
 
 See [CONTRIBUTING](CONTRIBUTING.md#what-the-checks-cover) for what each check

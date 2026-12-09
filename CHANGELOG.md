@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The image has a Docker health check, so `docker ps` reports `healthy`, Compose
+  `depends_on: condition: service_healthy` works, and GitHub Actions service
+  containers wait until the server answers. It runs the new `sleepapi healthcheck`
+  command, which requests `/health` from the configured address.
+- `sleepapi --help` prints usage, and unknown arguments now exit with status 64
+  instead of being ignored.
+- Add a `compose.yaml` and document Docker Compose and GitHub Actions use.
+
 ## 0.1.1-alpha.7 — 2026-12-07
 
 The first release with a prebuilt image: `docker run ghcr.io/givtaj/sleepapi:0.1.1-alpha.7`
