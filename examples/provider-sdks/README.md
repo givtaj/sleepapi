@@ -2,11 +2,15 @@
 
 This example runs the official Node clients against a local SleepAPI server. Resend posts JSON and Twilio posts form data. The test scripts a failure and success for each channel, submits the messages, and checks the four payloads SleepAPI captured.
 
-Start the server from the repository root.
+Start the server with Docker.
 
 ```sh
-cargo run --locked --bin sleepapi
+docker run --rm --name sleepapi \
+  -p 127.0.0.1:3000:3000 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
 ```
+
+Wait for `sleepapi listening`. To run from source instead, use `cargo run --locked --bin sleepapi` from the repository root.
 
 In another terminal, install the pinned clients and run the test.
 

@@ -82,11 +82,11 @@ messaging.api.baseUrl = run.providerBaseUrl("twilio")</code></pre></div>
         </ul>
         <p>The worker sees a missing reply in both cases. When testing your own client, capture its sends and final decision. Compare those observations with the simulator’s record for the same run, generation, and attempt.</p>
         <p>Each run retains its latest 32 attempts in memory. Reset, expiry, deletion, or restarting SleepAPI can remove the evidence. A missing receipt leaves acceptance unknown. For the restart test, keep SleepAPI running and restart only the worker.</p>
-        <p><a href="index.html#demo">Replay the two recorded cases</a>, or read the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/response-fixtures.md#transport-faults">fault reference</a>.</p>
+        <p><a href="index.html#demo">See the naive and fixed workers side by side</a>, or read the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/response-fixtures.md#transport-faults">fault reference</a>.</p>
       </section>
       <section id="evidence" aria-labelledby="evidence-heading">
         <h2 id="evidence-heading">About the recorded demo</h2>
-        <p>The homepage demo replays a synthetic worker test recorded on alpha.6. The worker received zero response bytes in both cases. Across three polls after restart, it sent once more after <code>connection_drop</code> and zero times after <code>accept_then_drop</code>. The <a href="lost-reply.json">recorded JSON report</a> and the <a href="https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md">verification record</a> have the details.</p>
+        <p>The homepage demo shows a synthetic worker test recorded on alpha.7 with <code>scripts/verify-lost-reply.py --installed-binary</code>, on a Linux x86_64 build of the alpha.7 tag source. Every worker received zero response bytes. Across three polls after restart, the receipt-checking worker sent once more after <code>connection_drop</code> (run-1) and zero times after <code>accept_then_drop</code> (run-2). A naive worker that resent without checking the receipt made a second send after <code>accept_then_drop</code> (run-3), so the provider accepted the same email twice. The <a href="lost-reply.json">recorded JSON report</a> has the details.</p>
       </section>
     </article>
   </main>
