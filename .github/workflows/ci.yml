@@ -103,6 +103,8 @@ jobs:
           npm --prefix packages/client test
           rustup toolchain install stable --profile minimal
           cargo +stable test --manifest-path clients/rust/Cargo.toml --locked
+          cargo +stable test --manifest-path crates/sleepapi/Cargo.toml --locked
+          cargo +stable test --manifest-path crates/sleepapi/Cargo.toml --locked --no-default-features
       - name: Install and type-check the packed JavaScript client
         if: matrix.platform == 'linux/amd64'
         run: |
