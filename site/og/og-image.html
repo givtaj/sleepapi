@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- Source for site/dist/og-image.png (1200x630). Render with: node site/og/render.js -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: "Instrument Sans"; src: url("../dist/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; }
+  @font-face { font-family: "Instrument Serif"; src: url("../dist/fonts/instrument-serif-italic.woff2") format("woff2"); font-style: italic; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1200px; height: 630px; overflow: hidden; }
+  body { background: #faf9f5; color: #20231f; font-family: "Instrument Sans", Arial, sans-serif; display: grid; grid-template-columns: 1fr 392px; align-items: center; gap: 56px; padding: 56px 72px 66px; position: relative; }
+  body::after { content: ""; position: absolute; inset: auto 0 0; height: 10px; background: #b94a28; }
+  .brand { display: flex; align-items: center; gap: 12px; font-size: 34px; font-weight: 680; letter-spacing: -.06em; }
+  .brand img { width: 62px; }
+  h1 { margin-top: 44px; font-size: 92px; line-height: .98; font-weight: 600; letter-spacing: -.055em; }
+  h1 em { font: italic 1.14em/.78 "Instrument Serif", Georgia, serif; color: #b94a28; letter-spacing: -.05em; }
+  .sub { margin-top: 30px; font: 600 19px/1.4 ui-monospace, "DejaVu Sans Mono", monospace; letter-spacing: .06em; text-transform: uppercase; color: #565b52; }
+  .demo { align-self: center; background: #232822; border-radius: 16px; padding: 26px 24px; display: grid; gap: 18px; background-image: radial-gradient(circle at 1px 1px,#5f67594d .9px, transparent 1px); background-size: 12px 12px; }
+  .ticket { background: #fffaf0; padding: 16px 22px; font-family: ui-monospace, "DejaVu Sans Mono", monospace; }
+  .head { font-size: 15px; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; padding-bottom: 10px; border-bottom: 1px dashed #a9a89a; }
+  .naive .head, .naive strong { color: #b94a28; }
+  .fixed .head, .fixed strong { color: #3d6a31; }
+  .row { display: flex; align-items: center; gap: 16px; padding-top: 10px; }
+  strong { font: 580 58px/1 "Instrument Sans", Arial, sans-serif; letter-spacing: -.06em; }
+  .row span { font-size: 16px; line-height: 1.35; color: #474c42; }
+</style>
+</head>
+<body>
+  <div>
+    <div class="brand"><img src="../dist/frog.webp" alt="">SleepAPI</div>
+    <h1>Would your worker send it <em>twice?</em></h1>
+    <p class="sub">Local stand-in for Resend and Twilio</p>
+  </div>
+  <div class="demo">
+    <div class="ticket naive"><div class="head">Naive worker</div><div class="row"><strong>2</strong><span>emails accepted.<br>Sent it twice.</span></div></div>
+    <div class="ticket fixed"><div class="head">Fixed worker</div><div class="row"><strong>1</strong><span>email accepted.<br>Sent exactly once.</span></div></div>
+  </div>
+</body>
+</html>
