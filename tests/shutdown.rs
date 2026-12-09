@@ -427,3 +427,28 @@ fn a_second_signal_exits_with_blocked_stdout() {
     server.signal("TERM");
     assert_eq!(server.wait(Duration::from_secs(1)).code(), Some(2));
 }
+
+#[test]
+fn healthcheck_reports_whether_the_configured_server_answers() {
+    let probe = |address: String, arguments: &[&str]| {
+        Command::new(env!("CARGO_BIN_EXE_sleepapi"))
+            .args(arguments)
+            .env("SLEEPAPI_ADDR", address)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .unwrap()
+            .code()
+    };
+    let server = Server::start(1_000);
+    let port = server.address.port();
+    assert_eq!(probe(server.address.to_string(), &["healthcheck"]), Some(0));
+    // The image listens on the wildcard address; the probe uses loopback.
+    assert_eq!(probe(format!("0.0.0.0:{port}"), &["healthcheck"]), Some(0));
+    assert_eq!(probe(server.address.to_string(), &["unknown"]), Some(2));
+
+    // A listener that accepts the connection but never answers is unhealthy.
+    let silent = TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = silent.local_addr().unwrap().to_string();
+    assert_eq!(probe(address, &["healthcheck"]), Some(1));
+}

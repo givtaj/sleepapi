@@ -226,7 +226,11 @@ Use this checklist for each release and include the final results in its notes:
    README's Docker instructions. [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
    Publishing the release starts `container-images.yml` and `npm-client.yml`.
    After both succeed and the image pulls anonymously, update the quickstart to
-   the new version.
+   the new version, along with every other pinned image tag:
+   `git grep -n 'ghcr.io/givtaj/sleepapi:[0-9]'` lists them, including
+   `compose.yaml`. The first release after alpha.7 ships the image health
+   check, so also fold the alpha.7 note in the README's "Wait until it is
+   ready" section into the surrounding text.
 
 6. **Record completion.** Put the released commit, successful CI run, release URL,
    and fresh-install result in the GitHub prerelease notes linked from the

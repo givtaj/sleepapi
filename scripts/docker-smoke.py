@@ -71,11 +71,22 @@ def start(image, containers):
         try:
             status, _, body = request(port, "GET", "/health")
             if status == 200 and json.loads(body) == {"status": "ok"}:
-                return container, port
+                break
         except (OSError, http.client.HTTPException, ValueError):
             pass
         time.sleep(0.1)
-    raise AssertionError("container did not become healthy within 15 seconds")
+    else:
+        raise AssertionError("container did not answer /health within 15 seconds")
+    # Compose `service_healthy` and CI service containers rely on the image's
+    # own health check, which runs `sleepapi healthcheck` inside the container.
+    require(details["Config"].get("Healthcheck", {}).get("Test") ==
+            ["CMD", "/usr/local/bin/sleepapi", "healthcheck"], "image must define the sleepapi health check")
+    deadline = time.monotonic() + 20
+    while time.monotonic() < deadline:
+        if inspect(container)["State"]["Health"]["Status"] == "healthy":
+            return container, port
+        time.sleep(0.2)
+    raise AssertionError("Docker did not report the container healthy within 20 seconds")
 
 
 def check_http(port):

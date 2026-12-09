@@ -66,7 +66,8 @@ and the distinction between this example and external client acceptance.
 GitHub Actions runs only on Linux. It checks formatting, Clippy, tests, release
 builds, and source packaging on stable Rust, and tests the supported minimum Rust
 1.94.0. Separate native Linux `amd64` and `arm64` jobs build the Docker image and
-verify container HTTP behavior, CORS, and shutdown. CI builds images only for
+verify container HTTP behavior, the image health check, the Compose file,
+CORS, and shutdown. CI builds images only for
 testing and never pushes them to a registry. Docker Desktop was also checked
 locally on macOS; Windows host integration and native Windows builds have not
 been tested. Process tests cover graceful drain, stalled request bodies,

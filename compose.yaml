@@ -1,0 +1,19 @@
+# Runs the published SleepAPI image on http://127.0.0.1:3000.
+#
+#   docker compose up
+#
+# Copy the service into your own Compose file to test another service against
+# it; see "Use with Docker Compose" in the README.
+services:
+  sleepapi:
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      # Exact browser origins allowed to call the API; empty disables CORS.
+      SLEEPAPI_CORS_ORIGINS: ${SLEEPAPI_CORS_ORIGINS:-}
+    # Longer than the default five-second SLEEPAPI_SHUTDOWN_GRACE_MS.
+    stop_grace_period: 7s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]
