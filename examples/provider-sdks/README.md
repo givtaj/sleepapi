@@ -7,7 +7,7 @@ Start the server with Docker.
 ```sh
 docker run --rm --name sleepapi \
   -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 Wait for `sleepapi listening`. To run from source instead, use `cargo run --locked --bin sleepapi` from the repository root.

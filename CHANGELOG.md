@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1-alpha.8 — 2026-12-10
+## 0.1.1-alpha.8 — 2026-12-09
 
 The image now reports its own health and rejects unknown arguments.
 

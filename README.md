@@ -37,7 +37,7 @@ You need Docker in Linux-container mode, plus `curl` and `jq` in a POSIX shell
 ### 1. Start SleepAPI
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
@@ -196,7 +196,7 @@ not needed on the host. Docker runs the API locally; it does not connect to a
 hosted SleepAPI service.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
@@ -212,7 +212,7 @@ Pass the [configuration](#configuration) variables with `-e`:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
@@ -244,7 +244,7 @@ services reach it by service name, at `http://sleepapi:3000`:
 ```yaml
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
     ports:
       - "127.0.0.1:3000:3000"
     stop_grace_period: 7s
@@ -267,7 +267,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       sleepapi:
-        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
         ports:
           - 3000:3000
     steps:
@@ -279,12 +279,9 @@ jobs:
 ### Wait until it is ready
 
 The server is ready when `GET /health` returns `200`, usually well under a
-second after the container starts. With the alpha.7 image, poll that URL as the
-workflow above does.
-
-Images built from the current source, and releases after alpha.7, also include
-a Docker health check that runs `sleepapi healthcheck` inside the container.
-With those images, `docker ps` shows `healthy`, a GitHub Actions service
+second after the container starts. From alpha.8 on, the image includes a
+Docker health check that runs `sleepapi healthcheck` inside the container, so
+`docker ps` shows `healthy`, a GitHub Actions service
 container is ready before the first step runs, and Compose can order startup:
 
 ```yaml
@@ -511,7 +508,7 @@ Allow your frontend's exact origin to enable cross-origin JSON requests:
 ```sh
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 From a source checkout, the equivalent is
@@ -555,7 +552,7 @@ With Docker, pass each variable with `-e` and choose the host port with `-p`:
 docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
   -e SLEEPAPI_MAX_DURATION_MS=60000 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 From a source checkout:
@@ -659,10 +656,10 @@ and server startup/shutdown (`src/main.rs`).
 ## Project status
 
 The latest release is
-[v0.1.1-alpha.7](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7),
+[v0.1.1-alpha.8](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8),
 published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
-It is the first to include the email/SMS routes and the Resend and Twilio
-adapters used in the quickstart.
+It adds the image health check to alpha.7, the first release with the
+email/SMS routes and the Resend and Twilio adapters used in the quickstart.
 Release dates, verified commits and CI records are in the [changelog](CHANGELOG.md).
 
 Current focus is the notification-worker use case above. These parts are frozen:
