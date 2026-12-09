@@ -96,6 +96,12 @@ assert_eq!(sent.body_json().unwrap()["text"], "deployed");
 The server is behind the default `server` feature. Use
 `default-features = false` if you only need the in-process API.
 
+## Releasing
+
+Bump `version` in `Cargo.toml`, merge, then push a matching tag such as
+`git tag sleepapi-v0.1.0 && git push origin sleepapi-v0.1.0`. The `Rust crate`
+workflow tests and publishes it with the `CARGO_REGISTRY_TOKEN` secret.
+
 ## License
 
 MIT
