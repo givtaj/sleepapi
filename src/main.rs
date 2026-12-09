@@ -20,11 +20,15 @@ With no argument, start the server. Configure it with SLEEPAPI_* environment
 variables. `healthcheck` asks the server configured by SLEEPAPI_ADDR for
 GET /health and exits 0 only if it answers 200.";
 
+/// `EX_USAGE` from sysexits.h. Exit code 2 already means a forced shutdown.
+const USAGE_ERROR: u8 = 64;
+
 fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    match arguments.iter().map(String::as_str).collect::<Vec<_>>()[..] {
+    let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let arguments: Vec<_> = arguments.iter().map(|argument| argument.to_str()).collect();
+    match arguments[..] {
         [] => {}
-        ["healthcheck"] => {
+        [Some("healthcheck")] => {
             let address = Config::from_env()?.bind_addr;
             return Ok(match healthcheck(address) {
                 Ok(()) => ExitCode::SUCCESS,
@@ -34,13 +38,14 @@ fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
                 }
             });
         }
-        ["--help" | "-h"] => {
-            println!("{USAGE}");
+        [Some("--help" | "-h")] => {
+            // A closed pipe is not worth a panic.
+            let _ = writeln!(io::stdout(), "{USAGE}");
             return Ok(ExitCode::SUCCESS);
         }
         _ => {
             eprintln!("{USAGE}");
-            return Ok(ExitCode::from(2));
+            return Ok(ExitCode::from(USAGE_ERROR));
         }
     }
     let config = Config::from_env()?;
@@ -66,14 +71,20 @@ fn healthcheck(mut address: SocketAddr) -> io::Result<()> {
     stream.set_read_timeout(Some(TIMEOUT))?;
     stream.set_write_timeout(Some(TIMEOUT))?;
     stream.write_all(b"GET /health HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n")?;
-    let mut status = [0; 12];
-    stream.read_exact(&mut status)?;
-    if &status == b"HTTP/1.1 200" {
+    // `Connection: close` makes the reply end at EOF. Reading all of it lets the
+    // server finish a normal exchange instead of seeing the probe reset it.
+    let mut reply = Vec::new();
+    stream.take(4096).read_to_end(&mut reply)?;
+    if reply.starts_with(b"HTTP/1.1 200 ") {
         Ok(())
     } else {
+        let status_line = reply
+            .split(|byte| *byte == b'\r')
+            .next()
+            .unwrap_or_default();
         Err(io::Error::other(format!(
             "unexpected response: {}",
-            String::from_utf8_lossy(&status)
+            String::from_utf8_lossy(status_line)
         )))
     }
 }

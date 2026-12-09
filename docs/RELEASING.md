@@ -147,7 +147,9 @@ also cover preset definitions, validation, concurrency, cancellation, and parkin
 through early wakes. These checks are functional verification, not a throughput
 benchmark or proof of production-scale capacity. For alpha.5 and later, pass `--metadata`
 to also check metadata and the capability client. Omit that flag for alpha.4,
-whose `/metadata` route returns `404`. Verify the image built from a fresh
+whose `/metadata` route returns `404`. For releases after alpha.7, also pass
+`--healthcheck` to require the image's Docker health check. Without that flag,
+an image that defines a health check must still report healthy. Verify the image built from a fresh
 tagged-source checkout before announcing the source release.
 
 Use this checklist for each release and include the final results in its notes:
@@ -205,7 +207,7 @@ Use this checklist for each release and include the final results in its notes:
 
    ```sh
    docker build -t sleepapi:dev .
-   python3 scripts/docker-smoke.py sleepapi:dev --metadata
+   python3 scripts/docker-smoke.py sleepapi:dev --metadata --healthcheck
    ```
 
    Confirm `GET /health` returns `{"status":"ok"}` and a POST simulation waits
@@ -297,7 +299,7 @@ python3 scripts/alpha-smoke.py --binary target/release/sleepapi
 python3 examples/retry-client.py --binary target/release/sleepapi
 cargo package --locked
 docker build -t sleepapi:ci .
-python3 scripts/docker-smoke.py sleepapi:ci --metadata
+python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
 ```
 
 `cargo package` checks source packaging; it does not publish to crates.io. Run it

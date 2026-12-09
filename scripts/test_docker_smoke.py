@@ -84,5 +84,41 @@ class DockerSmokeCleanupTests(unittest.TestCase):
                 cleanup.assert_called_once_with({}, show_logs=check_failure is not None)
 
 
+class DockerSmokeHealthCheckTests(unittest.TestCase):
+    def start(self, healthcheck, statuses=(), **options):
+        details = {"Config": {"User": "65532:65532", "Healthcheck": healthcheck},
+                   "NetworkSettings": {"Ports": {"3000/tcp": [{"HostIp": "127.0.0.1", "HostPort": "3000"}]}}}
+        states = [{"State": {"Health": {"Status": status, "Log": [{"Output": "refused\n"}]}}} for status in statuses]
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(SMOKE, "docker", return_value=FIRST))
+            inspect = stack.enter_context(patch.object(SMOKE, "inspect", side_effect=[details, *states]))
+            stack.enter_context(patch.object(SMOKE, "request", return_value=(200, {}, b'{"status": "ok"}')))
+            stack.enter_context(patch.object(SMOKE.time, "sleep"))
+            stack.enter_context(patch.object(SMOKE.time, "monotonic", side_effect=range(0, 1000, 5)))
+            return SMOKE.start("image", {}, **options), inspect.call_count - 1
+
+    def test_an_image_without_a_health_check_passes_unless_one_is_required(self):
+        for healthcheck in (None, {"Test": ["NONE"]}):
+            with self.subTest(healthcheck=healthcheck):
+                self.assertEqual(self.start(healthcheck), ((FIRST, 3000), 0))
+                with self.assertRaisesRegex(AssertionError, "must define a health check"):
+                    self.start(healthcheck, require_healthcheck=True)
+
+    def test_a_defined_health_check_must_report_healthy(self):
+        probe = {"Test": ["CMD", "/usr/local/bin/sleepapi", "healthcheck"]}
+        for options in ({}, {"require_healthcheck": True}):
+            with self.subTest(options=options):
+                self.assertEqual(self.start(probe, ["starting", "healthy"], **options), ((FIRST, 3000), 2))
+        with self.assertRaisesRegex(AssertionError, "healthy within 20 seconds: refused"):
+            self.start(probe, ["starting"] * 10)
+
+    def test_main_rejects_unknown_or_repeated_flags(self):
+        for arguments in ([], ["image", "--unknown"], ["image", "--metadata", "--metadata"]):
+            with self.subTest(arguments=arguments), patch.object(SMOKE.sys, "argv", ["docker-smoke.py", *arguments]):
+                with patch.object(SMOKE, "start") as start, self.assertRaisesRegex(SystemExit, "Usage"):
+                    SMOKE.main()
+                start.assert_not_called()
+
+
 if __name__ == "__main__":
     unittest.main()

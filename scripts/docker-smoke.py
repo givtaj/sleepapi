@@ -47,7 +47,7 @@ def request(port, method, path, payload=None, headers=None):
         connection.close()
 
 
-def start(image, containers):
+def start(image, containers, require_healthcheck=False):
     name = "sleepapi-smoke-" + uuid.uuid4().hex
     owner = uuid.uuid4().hex
     # The daemon can create the container even if the CLI never returns its ID.
@@ -78,15 +78,21 @@ def start(image, containers):
     else:
         raise AssertionError("container did not answer /health within 15 seconds")
     # Compose `service_healthy` and CI service containers rely on the image's
-    # own health check, which runs `sleepapi healthcheck` inside the container.
-    require(details["Config"].get("Healthcheck", {}).get("Test") ==
-            ["CMD", "/usr/local/bin/sleepapi", "healthcheck"], "image must define the sleepapi health check")
+    # own health check. Releases up to alpha.7 have none, so it is required only
+    # on request, but one that exists must report healthy.
+    probe = (details["Config"].get("Healthcheck") or {}).get("Test") or ["NONE"]
+    if probe == ["NONE"]:
+        require(not require_healthcheck, "image must define a health check")
+        return container, port
     deadline = time.monotonic() + 20
     while time.monotonic() < deadline:
-        if inspect(container)["State"]["Health"]["Status"] == "healthy":
+        health = inspect(container)["State"]["Health"]
+        if health["Status"] == "healthy":
             return container, port
         time.sleep(0.2)
-    raise AssertionError("Docker did not report the container healthy within 20 seconds")
+    last = (health.get("Log") or [{}])[-1].get("Output", "").strip()
+    raise AssertionError("Docker did not report the container healthy within 20 seconds: "
+                         + (last or health["Status"]))
 
 
 def check_http(port):
@@ -336,14 +342,17 @@ def cleanup(containers, show_logs):
 
 
 def main():
-    if len(sys.argv) not in (2, 3) or (len(sys.argv) == 3 and sys.argv[2] != "--metadata"):
-        raise SystemExit("Usage: python3 scripts/docker-smoke.py IMAGE [--metadata]")
+    flags = sys.argv[2:]
+    if len(sys.argv) < 2 or len(set(flags)) != len(flags) or not set(flags) <= {"--metadata", "--healthcheck"}:
+        raise SystemExit("Usage: python3 scripts/docker-smoke.py IMAGE [--metadata] [--healthcheck]")
     containers = {}
     passed = False
     try:
-        container, port = start(sys.argv[1], containers)
+        container, port = start(sys.argv[1], containers, require_healthcheck="--healthcheck" in flags)
+        if "--healthcheck" in flags:
+            print("PASS: the image health check reports the container healthy")
         check_http(port)
-        if len(sys.argv) == 3:
+        if "--metadata" in flags:
             check_metadata(port)
         check_recovery_run(port)
         check_fixtures(port)

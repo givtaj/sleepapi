@@ -41,7 +41,8 @@ docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0
 ```
 
 Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
-and ARM64 hosts. To build from source instead, see [Run with Docker](#run-with-docker)
+and ARM64 hosts. To build from source instead, see
+[Build the current source](#build-the-current-source)
 or run `cargo run --locked --bin sleepapi` from a checkout with Rust 1.94 or newer.
 
 ### 2. Script the provider: rate limit, then accept and drop the reply
@@ -262,7 +263,7 @@ jobs:
           - 3000:3000
     steps:
       - uses: actions/checkout@v6
-      - run: curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:3000/health
+      - run: curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health
       - run: npm test
 ```
 
@@ -283,6 +284,10 @@ container is ready before the first step runs, and Compose can order startup:
         condition: service_healthy
 ```
 
+The probe is a short-lived process that Docker starts in the container every
+ten seconds. To leave it out of a timing-sensitive run, start the container
+with `docker run --no-healthcheck`.
+
 ### Build the current source
 
 To run unreleased changes, build the image yourself:
@@ -296,9 +301,8 @@ docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:dev
 
 The same Dockerfile serves both Intel/AMD and ARM64 hosts. The `dev` tag describes your
 local checkout, which may differ from a released version. Building requires
-BuildKit (the default builder since Docker Engine 23) and network access to
-download base images and Rust dependencies. The Rust compiler stays in the
-build stage, outside the runtime image.
+network access to download base images and Rust dependencies. The Rust compiler
+stays in the build stage, outside the runtime image.
 
 ## Run with Rust
 
@@ -554,12 +558,12 @@ SLEEPAPI_MAX_IN_FLIGHT=128 \
 cargo run --locked
 ```
 
-`sleepapi healthcheck` requests `/health` from the server at `SLEEPAPI_ADDR`
-and exits `0` only when it answers `200`. The image's Docker health check uses it.
-
 If the configured maximum is below the default 400 ms, provide `duration_ms`
 explicitly. Invalid configuration stops startup. The server defaults to loopback;
 it is a local development tool with no authentication.
+
+`sleepapi healthcheck` requests `/health` from the server at `SLEEPAPI_ADDR`
+and exits `0` only when it answers `200`. The image's Docker health check uses it.
 
 Stateless simulation requests and recovery-run attempts share the same capacity
 pool. Run creation, inspection, reset, and deletion do not consume simulation
@@ -631,7 +635,7 @@ Run the container checks locally with Docker and Python 3:
 
 ```sh
 docker build -t sleepapi:ci .
-python3 scripts/docker-smoke.py sleepapi:ci --metadata
+python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
 ```
 
 See [CONTRIBUTING](CONTRIBUTING.md#what-the-checks-cover) for what each check

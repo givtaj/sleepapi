@@ -431,9 +431,8 @@ fn a_second_signal_exits_with_blocked_stdout() {
 #[test]
 fn healthcheck_reports_whether_the_configured_server_answers() {
     let probe = |address: String, arguments: &[&str]| {
-        Command::new(env!("CARGO_BIN_EXE_sleepapi"))
+        Server::command(&address, 1_000)
             .args(arguments)
-            .env("SLEEPAPI_ADDR", address)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .status()
@@ -445,7 +444,8 @@ fn healthcheck_reports_whether_the_configured_server_answers() {
     assert_eq!(probe(server.address.to_string(), &["healthcheck"]), Some(0));
     // The image listens on the wildcard address; the probe uses loopback.
     assert_eq!(probe(format!("0.0.0.0:{port}"), &["healthcheck"]), Some(0));
-    assert_eq!(probe(server.address.to_string(), &["unknown"]), Some(2));
+    // Not 2, which is the forced-shutdown exit code.
+    assert_eq!(probe(server.address.to_string(), &["unknown"]), Some(64));
 
     // A listener that accepts the connection but never answers is unhealthy.
     let silent = TcpListener::bind("127.0.0.1:0").unwrap();

@@ -6,7 +6,7 @@
   `depends_on: condition: service_healthy` works, and GitHub Actions service
   containers wait until the server answers. It runs the new `sleepapi healthcheck`
   command, which requests `/health` from the configured address.
-- `sleepapi --help` prints usage, and unknown arguments now exit with status 2
+- `sleepapi --help` prints usage, and unknown arguments now exit with status 64
   instead of being ignored.
 - Add a `compose.yaml` and document Docker Compose and GitHub Actions use.
 
