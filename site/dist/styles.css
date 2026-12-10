@@ -220,3 +220,22 @@ h1 em { font: italic 1.14em/.78 "Instrument Serif", Georgia, serif; color: var(-
   .command-top, .expected { padding-inline: 14px; }
   .command-card pre { padding: 14px; font-size: .76rem; }
 }
+
+/* Package icons beside npm and crates.io links */
+.pkg-icon { display: inline-block; width: 1em; height: 1em; margin-right: .38em; vertical-align: -.12em; }
+.doc-links strong .pkg-icon { width: .95em; height: .95em; }
+
+/* Code cards use Claude's dark palette */
+.command-card { --code-bg: #262624; --code-bar: #1f1e1d; --code-line: #3d3d3a; --code-text: #f5f4ed; --code-muted: #b0aea5; --code-accent: #d97757;
+  background: var(--code-bg); border-color: var(--code-line); color: var(--code-text); }
+.command-top { background: var(--code-bar); border-bottom-color: var(--code-line); }
+.command-top button { color: var(--code-text); border-color: #5a5954; }
+.command-top button:hover { background: #3a3936; }
+.step-no { background: var(--code-accent); color: #1f1e1d; }
+.sdk-tabs { border-color: #5a5954; }
+.command-top .sdk-tabs button[aria-selected="true"] { background: var(--code-text); color: #1f1e1d; }
+.command-card pre { color: var(--code-text); scrollbar-color: #5a5954 transparent; }
+.command-card .cm { color: #9c9a92; }
+.expected { border-top-color: var(--code-line); color: var(--code-muted); }
+.expected code { color: var(--code-text); }
+.expected a:hover { color: var(--code-accent); }
