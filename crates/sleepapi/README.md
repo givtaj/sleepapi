@@ -1,7 +1,8 @@
 # sleepapi
 
 [crates.io](https://crates.io/crates/sleepapi) · [API docs](https://docs.rs/sleepapi) ·
-[source](https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi)
+[source](https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi) ·
+[npm client](https://www.npmjs.com/package/@sleepapi/client)
 
 Simulate outbound email, SMS and HTTP requests in Rust tests. Script how the
 provider replies (success, 429 with `Retry-After`, 500, a slow reply, a lost

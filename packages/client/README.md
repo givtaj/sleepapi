@@ -1,5 +1,9 @@
 # @sleepapi/client
 
+[npm](https://www.npmjs.com/package/@sleepapi/client) ·
+[source](https://github.com/givtaj/sleepapi/tree/main/packages/client) ·
+[Rust crate](https://crates.io/crates/sleepapi)
+
 JavaScript and TypeScript client for [SleepAPI](https://github.com/givtaj/sleepapi),
 a local server that simulates slow, failing and lost HTTP responses so you can
 test retries, timeouts and email/SMS senders.

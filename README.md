@@ -4,6 +4,11 @@
 
 # sleepapi
 
+[![npm](https://img.shields.io/npm/v/%40sleepapi%2Fclient?label=npm%20%40sleepapi%2Fclient)](https://www.npmjs.com/package/@sleepapi/client)
+[![crates.io](https://img.shields.io/crates/v/sleepapi?label=crates.io%20sleepapi)](https://crates.io/crates/sleepapi)
+[![docs.rs](https://img.shields.io/docsrs/sleepapi?label=docs.rs)](https://docs.rs/sleepapi)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+
 **Test how your email or SMS worker handles provider retries and lost
 acknowledgements, locally, before a real provider does it to you in production.**
 
@@ -24,12 +29,19 @@ It works with the official Resend and Twilio Node SDKs by changing their base
 URL, with the bundled JavaScript/TypeScript and Rust clients, or with plain
 HTTP. Everything runs on your machine with no provider account or hosted service.
 
+| Package | Install | For |
+| --- | --- | --- |
+| [Docker image](https://github.com/givtaj/sleepapi/pkgs/container/sleepapi) | `docker run ghcr.io/givtaj/sleepapi` | The local server |
+| [`@sleepapi/client` on npm](https://www.npmjs.com/package/@sleepapi/client) | `npm install --save-dev @sleepapi/client` | Node.js and TypeScript tests against the server |
+| [`sleepapi` on crates.io](https://crates.io/crates/sleepapi) | `cargo add --dev sleepapi` | Rust tests, in process, no server |
+
 Writing Rust tests? The [`sleepapi` crate on crates.io](https://crates.io/crates/sleepapi) runs the
 simulator inside your test process, with no server or Docker: `cargo add --dev sleepapi`.
 See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs/sleepapi).
 
 [Quickstart](#quickstart-a-lost-acknowledgement) ·
 [Resend and Twilio SDKs](examples/provider-sdks/README.md) ·
+[npm client](https://www.npmjs.com/package/@sleepapi/client) ·
 [Rust crate](https://crates.io/crates/sleepapi) ·
 [Messaging guide](docs/messaging.md) · [API reference](#http-contract) ·
 [Contributing](CONTRIBUTING.md)
@@ -122,8 +134,8 @@ test suite rather than reading them by eye. Clean up with
 
 - **Already using Resend or Twilio?** Set the official SDK's base URL to the run
   and keep your code unchanged: [Resend and Twilio SDK example](examples/provider-sdks/README.md).
-- **Node.js or TypeScript worker:** the [`@sleepapi/client` package and a
-  welcome-email retry test](docs/messaging.md#run-the-nodejs-and-react-examples).
+- **Node.js or TypeScript worker:** the [`@sleepapi/client` package](https://www.npmjs.com/package/@sleepapi/client) and a
+  [welcome-email retry test](docs/messaging.md#run-the-nodejs-and-react-examples).
 - **Rust worker:** the [HTTP client and async worker example](docs/messaging.md#embed-the-library-in-a-rust-app).
 - **Rust tests without a server:** the [`sleepapi` crate](https://crates.io/crates/sleepapi)
   scripts replies and captures sends in process. See its [README](crates/sleepapi/README.md).
