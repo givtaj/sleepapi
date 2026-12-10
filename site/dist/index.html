@@ -111,7 +111,7 @@
           <div class="command-card">
             <div class="command-top"><span><span class="step-no">2</span> In your worker&rsquo;s project</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
             <pre tabindex="0" aria-label="Command to install the client"><code id="cmd-npm">npm install --save-dev @sleepapi/client</code></pre>
-            <p class="expected">Published on npm as <a href="https://www.npmjs.com/package/@sleepapi/client"><code>@sleepapi/client</code></a>.</p>
+            <p class="expected">Published on npm as <a href="https://www.npmjs.com/package/@sleepapi/client"><img class="pkg-icon" src="icons/npm.svg" alt="" width="16" height="16"><code>@sleepapi/client</code></a>.</p>
           </div>
           <div class="command-card sdk-card">
             <div class="command-top">
@@ -127,7 +127,7 @@
 import { Resend } from "resend"
 
 await connect("http://127.0.0.1:3000").withRun({
-  // First send is rate limited, the retry is accepted
+  <span class="cm">// First send is rate limited, the retry is accepted</span>
   email: [
     { status: 429, retryAfterSeconds: 1, body: {
       name: "rate_limit_exceeded", statusCode: 429, message: "Slow down" } },
@@ -136,8 +136,8 @@ await connect("http://127.0.0.1:3000").withRun({
 }, async (run) => {
   const resend = new Resend("re_synthetic", {
     baseUrl: run.providerBaseUrl("resend") })
-  await sendReceiptEmail(resend) // your worker code
-  console.log(await run.emailAttempts()) // what Resend got
+  await sendReceiptEmail(resend) <span class="cm">// your worker code</span>
+  console.log(await run.emailAttempts()) <span class="cm">// what Resend got</span>
 })</code></pre>
             </div>
             <div role="tabpanel" id="sdk-twilio" aria-labelledby="tab-twilio" hidden>
@@ -145,7 +145,7 @@ await connect("http://127.0.0.1:3000").withRun({
 import twilio from "twilio"
 
 await connect("http://127.0.0.1:3000").withRun({
-  // First send is rate limited, the retry is queued
+  <span class="cm">// First send is rate limited, the retry is queued</span>
   sms: [
     { status: 429, body: {
       code: 20429, status: 429, message: "Too many requests" } },
@@ -155,8 +155,8 @@ await connect("http://127.0.0.1:3000").withRun({
   const client = twilio("AC" + "0".repeat(32), "synthetic-token",
     { region: "", edge: "" })
   client.api.baseUrl = run.providerBaseUrl("twilio")
-  await sendReceiptSms(client) // your worker code
-  console.log(await run.smsAttempts()) // what Twilio got
+  await sendReceiptSms(client) <span class="cm">// your worker code</span>
+  console.log(await run.smsAttempts()) <span class="cm">// what Twilio got</span>
 })</code></pre>
             </div>
             <p class="expected">Each attempt shows the status your worker saw and the message it sent. Two attempts after one lost reply means a duplicate.</p>
@@ -178,7 +178,7 @@ await connect("http://127.0.0.1:3000").withRun({
             <li>A lost reply: the message is captured and the caller gets an error.</li>
           </ul>
           <p>The types are provider-neutral: one <code>Email</code>, one <code>Sms</code> and one generic HTTP <code>Request</code>. So it stands in for SES, Twilio, Slack webhooks or any other outbound call. No Docker needed.</p>
-          <p>It is published on crates.io as <a href="https://crates.io/crates/sleepapi"><code>sleepapi</code></a>, with API docs on <a href="https://docs.rs/sleepapi">docs.rs</a>.</p>
+          <p>It is published on crates.io as <a href="https://crates.io/crates/sleepapi"><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16"><code>sleepapi</code></a>, with API docs on <a href="https://docs.rs/sleepapi">docs.rs</a>.</p>
           <p class="requirements">Rust 1.94+ · tokio · MIT</p>
         </div>
         <div class="command-stack">
@@ -202,8 +202,8 @@ async fn lost_reply_still_reaches_the_provider() {
     let result = sim.email().send(email).await;
     assert_eq!(result, Err(Error::ReplyLost));
 
-    // The provider did get the message, so a blind
-    // retry would deliver the receipt twice.
+    <span class="cm">// The provider did get the message, so a blind</span>
+    <span class="cm">// retry would deliver the receipt twice.</span>
     assert_eq!(sim.email().sent().len(), 1);
 }</code></pre>
             <p class="expected">Code that makes real HTTP calls, such as <code>reqwest</code> or a provider SDK, can be pointed at <code>sim.serve()</code> instead. See the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi#code-that-makes-real-http-calls">crate README</a>.</p>
@@ -218,7 +218,7 @@ async fn lost_reply_still_reaches_the_provider() {
         <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Script a rate limit and a lost acknowledgement, then read what the provider received.</span></a>
         <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Keep your code and change only the official SDK&rsquo;s base URL.</span></a>
         <a href="guide.html"><strong>Guide</strong><span>Start the server, point a worker at a run, and choose a fault.</span></a>
-        <a href="https://crates.io/crates/sleepapi"><strong>Rust crate</strong><span>On crates.io. Simulate email, SMS and HTTP calls inside your Rust tests.</span></a>
+        <a href="https://crates.io/crates/sleepapi"><strong><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16">Rust crate</strong><span>On crates.io. Simulate email, SMS and HTTP calls inside your Rust tests.</span></a>
       </div>
     </section>
   </main>

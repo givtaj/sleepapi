@@ -4,9 +4,9 @@
 
 # sleepapi
 
-[![npm](https://img.shields.io/npm/v/%40sleepapi%2Fclient?label=npm%20%40sleepapi%2Fclient)](https://www.npmjs.com/package/@sleepapi/client)
-[![crates.io](https://img.shields.io/crates/v/sleepapi?label=crates.io%20sleepapi)](https://crates.io/crates/sleepapi)
-[![docs.rs](https://img.shields.io/docsrs/sleepapi?label=docs.rs)](https://docs.rs/sleepapi)
+[![npm](https://img.shields.io/npm/v/%40sleepapi%2Fclient?label=npm%20%40sleepapi%2Fclient&logo=npm)](https://www.npmjs.com/package/@sleepapi/client)
+[![crates.io](https://img.shields.io/crates/v/sleepapi?label=crates.io%20sleepapi&logo=rust)](https://crates.io/crates/sleepapi)
+[![docs.rs](https://img.shields.io/docsrs/sleepapi?label=docs.rs&logo=docsdotrs)](https://docs.rs/sleepapi)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 **Test how your email or SMS worker handles provider retries and lost
