@@ -4,21 +4,21 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#faf9f5">
-  <meta name="description" content="Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs. One docker run to start.">
+  <meta name="description" content="Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs. One docker run to start. Also a Rust crate for in-process tests.">
   <title>SleepAPI · Would your worker send it twice?</title>
   <link rel="canonical" href="https://sleepapi.givtaj.workers.dev/">
   <meta property="og:type" content="website">
   <meta property="og:site_name" content="SleepAPI">
   <meta property="og:url" content="https://sleepapi.givtaj.workers.dev/">
   <meta property="og:title" content="SleepAPI · Would your worker send it twice?">
-  <meta property="og:description" content="A local stand-in for Resend and Twilio. Script a rate limit or a lost reply and see whether your worker sends the email twice.">
+  <meta property="og:description" content="A local stand-in for Resend and Twilio. Script a rate limit or a lost reply and see whether your worker sends the email twice. Also a Rust crate for in-process tests.">
   <meta property="og:image" content="https://sleepapi.givtaj.workers.dev/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta property="og:image:alt" content="SleepAPI: would your worker send it twice? A naive worker sent 2 emails, a fixed worker sent 1.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SleepAPI · Would your worker send it twice?">
-  <meta name="twitter:description" content="A local stand-in for Resend and Twilio. Script a rate limit or a lost reply and see whether your worker sends the email twice.">
+  <meta name="twitter:description" content="A local stand-in for Resend and Twilio. Script a rate limit or a lost reply and see whether your worker sends the email twice. Also a Rust crate for in-process tests.">
   <meta name="twitter:image" content="https://sleepapi.givtaj.workers.dev/og-image.png">
   <link rel="icon" type="image/webp" href="frog.webp">
   <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
@@ -34,6 +34,7 @@
       <nav aria-label="Main navigation">
         <a class="nav-demo" href="#demo">Demo</a>
         <a href="#run">Run locally</a>
+        <a href="#rust">Rust</a>
         <a href="guide.html">Docs</a>
         <a class="github" href="https://github.com/givtaj/sleepapi">GitHub</a>
       </nav>
@@ -164,12 +165,58 @@ await connect("http://127.0.0.1:3000").withRun({
       </div>
     </section>
 
+    <section class="rust-section" id="rust" aria-labelledby="rust-heading">
+      <div class="wrap run-grid">
+        <div class="section-copy">
+          <h2 id="rust-heading">In Rust tests, no server<span class="accent">.</span></h2>
+          <p>The <code>sleepapi</code> crate runs the simulator inside your test process. Script how the provider replies, run your code, then assert on exactly what it sent. Each reply can be one of these:</p>
+          <ul class="steps">
+            <li>A status, with any body and headers.</li>
+            <li>A <code>429</code> with a <code>Retry-After</code> header.</li>
+            <li>A delay, which works with tokio&rsquo;s paused clock.</li>
+            <li>A lost reply: the message is captured and the caller gets an error.</li>
+          </ul>
+          <p>The types are provider-neutral: one <code>Email</code>, one <code>Sms</code> and one generic HTTP <code>Request</code>. So it stands in for SES, Twilio, Slack webhooks or any other outbound call. No Docker needed.</p>
+          <p class="requirements">Rust 1.94+ · tokio · MIT</p>
+        </div>
+        <div class="command-stack">
+          <div class="command-card">
+            <div class="command-top"><span><span class="step-no">1</span> Add the dev-dependency</span><button type="button" data-copy="cmd-cargo" hidden>Copy</button></div>
+            <pre tabindex="0" aria-label="Command to add the sleepapi crate"><code id="cmd-cargo">cargo add --dev sleepapi</code></pre>
+          </div>
+          <div class="command-card">
+            <div class="command-top"><span><span class="step-no">2</span> Write the test</span><button type="button" data-copy="code-rust" hidden>Copy</button></div>
+            <pre tabindex="0" aria-label="Rust test for a lost reply"><code id="code-rust">use sleepapi::{Email, Error, Reply, Sim};
+
+#[tokio::test]
+async fn lost_reply_still_reaches_the_provider() {
+    let sim = Sim::new();
+    sim.email()
+        .reply(Reply::lost())
+        .reply(Reply::status(202));
+
+    let email = Email::new("ada@example.test", "Receipt")
+        .text("Thanks for your order");
+    let result = sim.email().send(email).await;
+    assert_eq!(result, Err(Error::ReplyLost));
+
+    // The provider did get the message, so a blind
+    // retry would deliver the receipt twice.
+    assert_eq!(sim.email().sent().len(), 1);
+}</code></pre>
+            <p class="expected">Code that makes real HTTP calls, such as <code>reqwest</code> or a provider SDK, can be pointed at <code>sim.serve()</code> instead. See the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi#code-that-makes-real-http-calls">crate README</a>.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
     <section id="docs" class="wrap docs-section" aria-labelledby="docs-heading">
       <h2 id="docs-heading">Documentation<span class="accent">.</span></h2>
       <div class="doc-links">
         <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Script a rate limit and a lost acknowledgement, then read what the provider received.</span></a>
         <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Keep your code and change only the official SDK&rsquo;s base URL.</span></a>
         <a href="guide.html"><strong>Guide</strong><span>Start the server, point a worker at a run, and choose a fault.</span></a>
+        <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi"><strong>Rust crate</strong><span>Simulate email, SMS and HTTP calls inside your Rust tests.</span></a>
       </div>
     </section>
   </main>
