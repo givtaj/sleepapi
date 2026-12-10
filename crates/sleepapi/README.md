@@ -1,5 +1,8 @@
 # sleepapi
 
+[crates.io](https://crates.io/crates/sleepapi) · [API docs](https://docs.rs/sleepapi) ·
+[source](https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi)
+
 Simulate outbound email, SMS and HTTP requests in Rust tests. Script how the
 provider replies (success, 429 with `Retry-After`, 500, a slow reply, a lost
 reply), then assert on exactly what your code sent.
@@ -7,6 +10,12 @@ reply), then assert on exactly what your code sent.
 The types are provider-neutral: one `Email`, one `Sms` and one generic HTTP
 `Request`, so the same simulator stands in for SES, Twilio, Bandwidth, Slack
 and any other async call to the outside. Provider-specific types can come later.
+
+```sh
+cargo add --dev sleepapi
+```
+
+Or add it by hand:
 
 ```toml
 [dev-dependencies]

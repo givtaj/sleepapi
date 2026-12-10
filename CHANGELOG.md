@@ -12,7 +12,8 @@ The image now reports its own health and rejects unknown arguments.
   instead of being ignored.
 - Add a `compose.yaml` and document Docker Compose and GitHub Actions use.
 - Add the `sleepapi` Rust crate in `crates/sleepapi` for simulating email, SMS
-  and other outbound requests in tests. It is not on crates.io yet.
+  and other outbound requests in tests. It is published on crates.io as
+  [`sleepapi`](https://crates.io/crates/sleepapi).
 
 ## 0.1.1-alpha.7 — 2026-12-07
 
