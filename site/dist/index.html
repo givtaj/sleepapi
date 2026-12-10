@@ -177,6 +177,7 @@ await connect("http://127.0.0.1:3000").withRun({
             <li>A lost reply: the message is captured and the caller gets an error.</li>
           </ul>
           <p>The types are provider-neutral: one <code>Email</code>, one <code>Sms</code> and one generic HTTP <code>Request</code>. So it stands in for SES, Twilio, Slack webhooks or any other outbound call. No Docker needed.</p>
+          <p>It is published on crates.io as <a href="https://crates.io/crates/sleepapi"><code>sleepapi</code></a>, with API docs on <a href="https://docs.rs/sleepapi">docs.rs</a>.</p>
           <p class="requirements">Rust 1.94+ · tokio · MIT</p>
         </div>
         <div class="command-stack">
@@ -216,7 +217,7 @@ async fn lost_reply_still_reaches_the_provider() {
         <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Script a rate limit and a lost acknowledgement, then read what the provider received.</span></a>
         <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Keep your code and change only the official SDK&rsquo;s base URL.</span></a>
         <a href="guide.html"><strong>Guide</strong><span>Start the server, point a worker at a run, and choose a fault.</span></a>
-        <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi"><strong>Rust crate</strong><span>Simulate email, SMS and HTTP calls inside your Rust tests.</span></a>
+        <a href="https://crates.io/crates/sleepapi"><strong>Rust crate</strong><span>On crates.io. Simulate email, SMS and HTTP calls inside your Rust tests.</span></a>
       </div>
     </section>
   </main>

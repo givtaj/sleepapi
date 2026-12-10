@@ -40,8 +40,10 @@ client version must equal the `Cargo.toml` version, so bump both when preparing
 a release. Rebuilding an older tag publishes under the `backfill` dist-tag
 rather than `latest`.
 
-Native binary downloads, crates.io publication, and native macOS/Windows CI
-remain outside this track. A native Rust build requires Rust 1.94 or newer.
+Native binary downloads, crates.io publication of the server, and native
+macOS/Windows CI remain outside this track. The separate test library in
+`crates/sleepapi` is published on crates.io as [`sleepapi`](https://crates.io/crates/sleepapi)
+from `sleepapi-v*` tags; see its [README](../crates/sleepapi/README.md#releasing). A native Rust build requires Rust 1.94 or newer.
 
 ### One-time registry setup
 

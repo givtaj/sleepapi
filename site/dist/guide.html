@@ -65,7 +65,7 @@
         <ul>
           <li><strong>Resend or Twilio SDK.</strong> Install <code>@sleepapi/client</code>, create a run, and set the official SDK&rsquo;s base URL to it. Your sending code stays unchanged. See the <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK example</a>.</li>
           <li><strong>Node.js, TypeScript or Rust.</strong> Use the bundled clients described in the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/messaging.md">messaging guide</a>.</li>
-          <li><strong>Rust tests, no server.</strong> Add the <code>sleepapi</code> crate as a dev-dependency and script replies in process, with no Docker. See the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi">crate README</a>.</li>
+          <li><strong>Rust tests, no server.</strong> Add the <a href="https://crates.io/crates/sleepapi"><code>sleepapi</code> crate from crates.io</a> as a dev-dependency (<code>cargo add --dev sleepapi</code>) and script replies in process, with no Docker. See the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi">crate README</a>.</li>
           <li><strong>Any other HTTP client.</strong> Set its base URL to <code>http://127.0.0.1:3000/runs/{run_id}/http/latest</code>. Every request below that URL takes the next scripted step, whatever its method, path or body. See <a href="https://github.com/givtaj/sleepapi/blob/main/docs/recovery-runs.md#point-an-unmodified-client-at-a-run">recovery runs</a>.</li>
         </ul>
         <div class="command-card"><pre tabindex="0" aria-label="Install the client and point the SDKs at a run"><code>npm install --save-dev @sleepapi/client
