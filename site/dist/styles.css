@@ -42,8 +42,8 @@ a:focus-visible, button:focus-visible, pre:focus-visible {
 .masthead-inner, .brand, .github, .masthead nav, .eyebrow, .actions, .action,
 .transport, #play, .timeline, .json, .provenance, .footer { display: flex; align-items: center; }
 .masthead-inner { min-height: clamp(80px, 11svh, 110px); justify-content: space-between; }
-.brand { gap: 9px; font-size: 1.6rem; font-weight: 700; letter-spacing: -.055em; }
-.brand img { display: block; width: 48px; height: auto; }
+.brand { gap: .28em; font-size: 1.6rem; font-weight: 700; letter-spacing: -.038em; }
+.brand img { display: block; width: 1.48em; height: auto; }
 .masthead nav { gap: clamp(18px, 3vw, 46px); font-size: .96rem; font-weight: 550; }
 .masthead nav a { padding-block: 10px; }
 .github { gap: 10px; padding: 10px 19px; border: 1px solid #fff5; border-radius: 30px; font-size: .92rem; font-weight: 550; }
@@ -204,7 +204,6 @@ pre code { font-size: .88rem; font-weight: 400; }
 .doc-links span { display: block; color: var(--muted); margin-top: 4px; }
 .footer { justify-content: space-between; gap: 16px; padding-block: 36px; font-size: .89rem; color: var(--muted); }
 .footer .brand { font-size: 1.3rem; color: var(--ink); }
-.footer .brand img { width: 36px; }
 
 /* Guide */
 body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #34170da3, transparent); }
@@ -260,8 +259,7 @@ body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #3417
   .comparison p, .comparison p + p, .note { font-size: .85rem; }
   .endpoint { font-size: .94rem; }
   .endpoint span { font-size: .72rem; }
-  .brand { font-size: 1.38rem; gap: 5px; }
-  .brand img { width: 39px; }
+  .brand { font-size: 1.38rem; }
   .github { padding: 9px 15px; }
   .run-grid { grid-template-columns: minmax(0, 1fr); gap: 30px; }
   .section-copy { position: static; }
@@ -314,7 +312,6 @@ body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #3417
 @media (max-width: 540px) {
   .masthead nav a:first-child { display: none; }
   .brand { font-size: 1.23rem; }
-  .brand img { width: 34px; }
   .github { border: none; padding: 10px 0 10px 8px; }
   .github svg { width: 21px; height: 21px; }
   .masthead nav { gap: 13px; margin-left: auto; }
@@ -326,7 +323,6 @@ body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #3417
   .sdk-tabs button { flex: 1; }
   .footer { font-size: .79rem; }
   .footer .brand { font-size: 1.05rem; }
-  .footer .brand img { width: 30px; }
   .expected { font-size: .85rem; }
   .provenance { gap: 8px; }
   .provenance span { padding-left: 8px; }
