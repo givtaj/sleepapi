@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf9f5">
+  <meta name="theme-color" content="#0a0909">
   <meta name="description" content="Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs. One docker run to start. Also a Rust crate for in-process tests.">
   <title>SleepAPI · Would your worker send it twice?</title>
   <link rel="canonical" href="https://sleepapi.givtaj.workers.dev/">
@@ -15,7 +15,7 @@
   <meta property="og:image" content="https://sleepapi.givtaj.workers.dev/og-image.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="SleepAPI: would your worker send it twice? A naive worker sent 2 emails, a fixed worker sent 1.">
+  <meta property="og:image:alt" content="SleepAPI: would your worker send it twice? A glowing message travels from a worker to a simulated provider.">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="SleepAPI · Would your worker send it twice?">
   <meta name="twitter:description" content="A local stand-in for Resend and Twilio. Script a rate limit or a lost reply and see whether your worker sends the email twice. Also a Rust crate for in-process tests.">
@@ -23,99 +23,146 @@
   <link rel="icon" type="image/webp" href="frog.webp">
   <link rel="preload" href="fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="styles.css">
+  <script defer src="scene.js"></script>
   <script defer src="demo.js"></script>
   <script defer src="local.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
+
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="brand" href="#main" aria-label="SleepAPI home"><img src="frog.webp" alt="" width="45" height="37">SleepAPI</a>
+      <a class="brand" href="#main" aria-label="SleepAPI home"><img src="frog.webp" alt="" width="50" height="41">SleepAPI</a>
       <nav aria-label="Main navigation">
-        <a class="nav-demo" href="#demo">Demo</a>
+        <a href="#demo">Demo</a>
         <a href="#run">Run locally</a>
         <a href="#rust">Rust</a>
         <a href="guide.html">Docs</a>
-        <a class="github" href="https://github.com/givtaj/sleepapi">GitHub</a>
       </nav>
+      <a class="github" aria-label="GitHub" href="https://github.com/givtaj/sleepapi">
+        <svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.56v-2.16c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.97.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.06 11.06 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05a4.46 4.46 0 0 1 1.19 3.09c0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.16c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
+        <span>GitHub</span><span class="arrow" aria-hidden="true">↗</span>
+      </a>
     </div>
   </header>
   <main id="main">
-    <div class="wrap hero">
-      <section class="intro" aria-labelledby="headline">
-        <p class="category"><span class="signal" aria-hidden="true"></span> Local stand-in for Resend and Twilio</p>
-        <h1 id="headline">Would your<br class="wide-break"> worker<br class="narrow-break"> send<br class="wide-break"> it <em>twice?</em></h1>
-        <p class="lede">The provider accepted your email or SMS, then the reply never came back. Point your worker at SleepAPI instead of Resend or Twilio, script the failure, and check what it did next.</p>
-        <div class="hero-actions">
-          <a class="action primary" href="#run"><span class="terminal-icon" aria-hidden="true">›_</span>Run locally</a>
-          <a class="action secondary" data-replay href="#demo"><span class="play-icon" aria-hidden="true"></span>Replay the demo</a>
-        </div>
-        <ul class="trust" aria-label="About SleepAPI">
-          <li>Open source, <a href="https://github.com/givtaj/sleepapi/blob/main/LICENSE">MIT</a></li>
-          <li>Runs on your machine. Nothing leaves it.</li>
-          <li>Not affiliated with Resend or Twilio</li>
-        </ul>
-      </section>
-
-      <section id="demo" class="demo" aria-labelledby="demo-heading" tabindex="-1" data-stage="3">
-        <div class="demo-title"><h2 id="demo-heading"><span class="scope-mark" aria-hidden="true"></span>Lost-reply demo</h2><span class="protocol">accept_then_drop</span></div>
-        <div class="demo-body">
-          <p class="demo-lede">The provider accepted the email, then the connection dropped before the reply. Both workers got 0&nbsp;bytes back, restarted, and tried to finish the job.</p>
-          <div class="tickets">
-            <div class="ticket naive">
-              <div class="ticket-head"><span>Naive worker</span><span class="run-id">run-3</span></div>
-              <dl class="observations">
-                <div><dt>reply received</dt><dd>0 bytes</dd></div>
-                <div class="receipt-step"><dt>provider_accepted</dt><dd class="accepted">true</dd></div>
-                <div class="decision-step"><dt>On restart</dt><dd>Sent it again</dd></div>
-              </dl>
-              <div class="ticket-result decision-step"><strong>2</strong><span>emails accepted.<br>Your customer gets it twice.</span></div>
+    <section id="demo" aria-label="Lost reply demo" data-stage="send">
+      <div class="wrap">
+        <span class="sr-only" id="demo-heading">Lost reply demo</span>
+        <div class="hero">
+          <div class="story">
+            <p class="eyebrow" id="category">
+              <svg width="28" height="18" viewBox="0 0 28 18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true"><path d="M1 9h6l3-7 5 14 4-11 2 4h6"/></svg>
+              Email &amp; SMS testing
+            </p>
+            <h1 id="headline">Would your <br>worker send <br>it <em>twice?</em></h1>
+            <div id="intro">
+              <p class="lede">Test email and SMS workers locally. Simulate a lost reply from Resend or Twilio without sending real messages.</p>
+              <div class="actions">
+                <a class="action primary" href="#run"><svg width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="2" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6m9 0h7"/></svg>Run locally</a>
+                <a class="action text-link" href="guide.html">Read the guide <span class="arrow" aria-hidden="true">↗</span></a>
+              </div>
             </div>
-            <div class="ticket fixed">
-              <div class="ticket-head"><span>Fixed worker</span><span class="run-id">run-2</span></div>
-              <dl class="observations">
-                <div><dt>reply received</dt><dd>0 bytes</dd></div>
-                <div class="receipt-step"><dt>provider_accepted</dt><dd class="accepted">true</dd></div>
-                <div class="decision-step"><dt>On restart</dt><dd>Checked, skipped</dd></div>
-              </dl>
-              <div class="ticket-result decision-step"><strong>1</strong><span>email accepted.<br>Sent exactly once.</span></div>
+            <div id="decision" hidden>
+              <p class="eyebrow">Worker restarted</p>
+              <h2 tabindex="-1">Send it <em>again?</em></h2>
+              <p class="lede">Your worker got 0 bytes and no HTTP status. It can’t tell whether the send succeeded. SleepAPI recorded an acceptance.</p>
+              <div class="actions">
+                <button class="action secondary" id="retry">Retry anyway</button>
+                <button class="action primary" id="check">Check receipt</button>
+              </div>
+            </div>
+            <div id="results" hidden>
+              <p class="eyebrow">Recorded outcomes</p>
+              <h2 tabindex="-1" id="verdict"></h2>
+              <div class="comparison">
+                <div class="retry">
+                  <h3>Retry <span>run-3</span></h3>
+                  <p><strong>2</strong> acceptances</p>
+                  <p>First send accepted. Retry returned HTTP 200.</p>
+                </div>
+                <div class="check">
+                  <h3>Check receipt <span>run-2</span></h3>
+                  <p><strong>1</strong> acceptance</p>
+                  <p>The receipt confirmed acceptance. No retry.</p>
+                </div>
+              </div>
+              <p class="note">SleepAPI counts simulated acceptances. It sends no real messages.</p>
+              <div class="actions">
+                <a class="action primary" href="#run">Run locally <span aria-hidden="true">↓</span></a>
+                <button id="again" class="action text-link">Choose again</button>
+              </div>
             </div>
           </div>
-          <div class="demo-caption"><span class="record-mark" aria-hidden="true"></span> Recorded synthetic test <span class="caption-sep">/</span> alpha.7 <span class="caption-sep">/</span> <a href="lost-reply.json">JSON</a></div>
-          <span id="demo-status" class="sr-only" role="status"></span>
-        </div>
-      </section>
-    </div>
 
+          <div class="scene">
+            <div class="stage" aria-hidden="true">
+              <canvas id="path" width="1000" height="720"></canvas>
+              <img class="terminals" src="terminals.webp" alt="" width="2000" height="560" fetchpriority="high">
+              <img class="message" src="envelope.webp" alt="" width="744" height="600" fetchpriority="high">
+              <div id="signal"></div>
+              <div class="receipt retry-receipt">
+                <small>Receipt · attempt 2</small>
+                <span>outcome: <b>completed</b></span>
+              </div>
+              <div class="receipt first-receipt">
+                <small>Receipt · attempt 1</small>
+                <span>provider_accepted: <b>true</b></span>
+              </div>
+            </div>
+            <div class="endpoint worker">Worker<span id="worker-state">Sending</span></div>
+            <div class="endpoint provider">Simulated provider<span id="provider-state">Waiting</span></div>
+          </div>
+        </div>
+
+        <div class="transport">
+          <button type="button" id="play" hidden>
+            <span class="play-icon" aria-hidden="true"></span>
+            <span id="play-label">Play demo</span>
+          </button>
+          <div class="timeline" role="group" aria-label="Jump to a step" hidden>
+            <button data-step="send" aria-current="step">Send</button>
+            <button data-step="accepted">Accepted</button>
+            <button data-step="lost">Reply lost</button>
+            <button data-step="decision">Restart</button>
+          </div>
+          <button type="button" id="reset" aria-label="Reset demo" title="Reset demo" hidden>
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.9" aria-hidden="true"><path d="M4 10a8.3 8.3 0 1 1 .8 6M4 4v6h6"/></svg>
+          </button>
+          <p id="fallback">Both workers received zero bytes. Retrying led to two simulated acceptances. Checking the receipt kept the count at one.</p>
+          <a class="json" href="lost-reply.json" target="_blank" rel="noopener"><span aria-hidden="true">{ }</span> View JSON<span class="arrow" aria-hidden="true">↗</span></a>
+        </div>
+        <p class="provenance"><a href="guide.html#evidence">Synthetic recording · alpha.7</a><span>accept_then_drop</span></p>
+        <span id="demo-status" class="sr-only" role="status"></span>
+      </div>
+    </section>
     <section class="run-section" id="run" aria-labelledby="run-heading">
       <div class="wrap run-grid">
         <div class="section-copy">
-          <h2 id="run-heading">Run it locally<span class="accent">.</span></h2>
-          <p>Start the server, install the client, and point the Resend or Twilio SDK you already use at a run. No provider account, no hosted service, and no real email or SMS is sent.</p>
-          <ol class="steps">
-            <li>Start SleepAPI in Docker.</li>
-            <li>Add the client to your worker&rsquo;s project.</li>
-            <li>Paste the test, swap in your send code, and read what the provider received.</li>
-          </ol>
-          <p>The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> scripts a <code>429</code>, then a lost acknowledgement.</p>
-          <p class="requirements">Docker · Linux AMD64 or ARM64 containers · Node.js 18+</p>
+          <p class="eyebrow">Docker + Node.js</p>
+          <h2 id="run-heading">Run locally<span class="accent">.</span></h2>
+          <p>Use a real SDK with a simulated provider. These examples send synthetic data to SleepAPI on your machine.</p>
+          <p>Start Docker with Linux containers (AMD64 or ARM64). In a Node.js 20+ project, install the clients and save one example as <code>worker.mjs</code>. Run <code>node worker.mjs</code> in a second terminal.</p>
+          <p>For a lost reply, follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a>. It scripts a rate limit and then drops the response after acceptance.</p>
+          <a class="inline-link" href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK examples <span aria-hidden="true">↗</span></a>
         </div>
         <div class="command-stack">
           <div class="command-card">
             <div class="command-top"><span><span class="step-no">1</span> Start the server</span><button type="button" data-copy="cmd-docker" hidden>Copy</button></div>
-            <pre tabindex="0" aria-label="Command to start SleepAPI"><code id="cmd-docker">docker run --rm --name sleepapi \
+            <pre tabindex="0" aria-label="Command to start SleepAPI"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi \
   -p 127.0.0.1:3000:3000 \
   ghcr.io/givtaj/sleepapi:0.1.1-alpha.8</code></pre>
             <p class="expected">Wait for <code>sleepapi listening</code>.</p>
           </div>
           <div class="command-card">
-            <div class="command-top"><span><span class="step-no">2</span> In your worker&rsquo;s project</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
-            <pre tabindex="0" aria-label="Command to install the client"><code id="cmd-npm">npm install --save-dev @sleepapi/client</code></pre>
+            <div class="command-top"><span><span class="step-no">2</span> Install the clients</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
+            <pre tabindex="0" aria-label="Command to install the client"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.8 \
+  resend@6.42.0 twilio@6.4.0</code></pre>
             <p class="expected">Published on npm as <a href="https://www.npmjs.com/package/@sleepapi/client"><img class="pkg-icon" src="icons/npm.svg" alt="" width="16" height="16"><code>@sleepapi/client</code></a>.</p>
           </div>
           <div class="command-card sdk-card">
             <div class="command-top">
-              <span><span class="step-no">3</span> Test your send</span>
+              <span><span class="step-no">3</span> worker.mjs</span>
               <div class="sdk-tabs" role="tablist" aria-label="SDK">
                 <button type="button" role="tab" id="tab-resend" aria-controls="sdk-resend" aria-selected="true">Resend</button>
                 <button type="button" role="tab" id="tab-twilio" aria-controls="sdk-twilio" aria-selected="false" tabindex="-1">Twilio</button>
@@ -123,43 +170,67 @@
               <button type="button" data-copy="sdk" hidden>Copy</button>
             </div>
             <div role="tabpanel" id="sdk-resend" aria-labelledby="tab-resend">
-              <pre tabindex="0"><code>import { connect } from "@sleepapi/client"
-import { Resend } from "resend"
+              <pre tabindex="0" aria-label="Resend example"><code><span class="kw">import</span> { connect } <span class="kw">from</span> <span class="str">"@sleepapi/client"</span>
+<span class="kw">import</span> { Resend } <span class="kw">from</span> <span class="str">"resend"</span>
 
-await connect("http://127.0.0.1:3000").withRun({
-  <span class="cm">// First send is rate limited, the retry is accepted</span>
+<span class="kw">const</span> email = {
+  <span class="kw">from</span>: <span class="str">"sender@example.test"</span>, to: <span class="str">"reader@example.test"</span>,
+  subject: <span class="str">"Receipt"</span>, text: <span class="str">"Order #12"</span>
+}
+
+<span class="kw">await</span> connect(<span class="str">"http://127.0.0.1:3000"</span>).withRun({
   email: [
     { status: 429, retryAfterSeconds: 1, body: {
-      name: "rate_limit_exceeded", statusCode: 429, message: "Slow down" } },
-    { status: 200, body: { id: "email-1" } },
-  ],
-}, async (run) => {
-  const resend = new Resend("re_synthetic", {
-    baseUrl: run.providerBaseUrl("resend") })
-  await sendReceiptEmail(resend) <span class="cm">// your worker code</span>
-  console.log(await run.emailAttempts()) <span class="cm">// what Resend got</span>
+      name: <span class="str">"rate_limit_exceeded"</span>, statusCode: 429,
+      message: <span class="str">"Retry later"</span> } },
+    { status: 200, body: { id: <span class="str">"email-1"</span> } }
+  ]
+}, <span class="kw">async</span> run => {
+  <span class="kw">const</span> resend = <span class="kw">new</span> Resend(<span class="str">"re_synthetic"</span>, {
+    baseUrl: run.providerBaseUrl(<span class="str">"resend"</span>)
+  })
+  <span class="kw">const</span> first = <span class="kw">await</span> resend.emails.send(email)
+  <span class="kw">if</span> (first.error?.name === <span class="str">"rate_limit_exceeded"</span>) {
+    <span class="kw">const</span> delay = Number(first.headers[<span class="str">"retry-after"</span>])
+    <span class="kw">await</span> <span class="kw">new</span> Promise(done => setTimeout(done, delay * 1000))
+    <span class="kw">await</span> resend.emails.send(email)
+  }
+  console.log(<span class="kw">await</span> run.emailAttempts())
 })</code></pre>
+              <p class="expected">Expect a 429, a one-second wait from <code>Retry-After</code>, then 200. The worker retries once.</p>
             </div>
             <div role="tabpanel" id="sdk-twilio" aria-labelledby="tab-twilio" hidden>
-              <pre tabindex="0"><code>import { connect } from "@sleepapi/client"
-import twilio from "twilio"
+              <pre tabindex="0" aria-label="Twilio example"><code><span class="kw">import</span> { connect } <span class="kw">from</span> <span class="str">"@sleepapi/client"</span>
+<span class="kw">import</span> twilio <span class="kw">from</span> <span class="str">"twilio"</span>
 
-await connect("http://127.0.0.1:3000").withRun({
-  <span class="cm">// First send is rate limited, the retry is queued</span>
+<span class="kw">const</span> sms = {
+  <span class="kw">from</span>: <span class="str">"+15005550006"</span>, to: <span class="str">"+15005550009"</span>, body: <span class="str">"Order #12"</span>
+}
+
+<span class="kw">await</span> connect(<span class="str">"http://127.0.0.1:3000"</span>).withRun({
   sms: [
-    { status: 429, body: {
-      code: 20429, status: 429, message: "Too many requests" } },
-    { status: 201, body: { sid: "SM" + "0".repeat(32), status: "queued" } },
-  ],
-}, async (run) => {
-  const client = twilio("AC" + "0".repeat(32), "synthetic-token",
-    { region: "", edge: "" })
-  client.api.baseUrl = run.providerBaseUrl("twilio")
-  await sendReceiptSms(client) <span class="cm">// your worker code</span>
-  console.log(await run.smsAttempts()) <span class="cm">// what Twilio got</span>
+    { status: 400, body: {
+      code: 21211, status: 400, message: <span class="str">"Invalid recipient"</span>
+    } },
+    { status: 201, body: {
+      sid: <span class="str">"SM"</span> + <span class="str">"0"</span>.repeat(32), status: <span class="str">"queued"</span>, ...sms
+    } }
+  ]
+}, <span class="kw">async</span> run => {
+  <span class="kw">const</span> client = twilio(<span class="str">"AC"</span> + <span class="str">"0"</span>.repeat(32),
+    <span class="str">"synthetic-token"</span>, { region: <span class="str">""</span>, edge: <span class="str">""</span> })
+  client.api.baseUrl = run.providerBaseUrl(<span class="str">"twilio"</span>)
+  <span class="kw">try</span> {
+    <span class="kw">await</span> client.messages.create(sms)
+  } <span class="kw">catch</span> (error) {
+    <span class="kw">if</span> (error.code !== 21211) <span class="kw">throw</span> error
+  }
+  <span class="cm">// Exercise the second fixture explicitly.</span>
+  <span class="kw">await</span> client.messages.create(sms)
+  console.log(<span class="kw">await</span> run.smsAttempts())
 })</code></pre>
+              <p class="expected">Expect 400, then 201 (queued). The example sends twice to test both scripted replies.</p>
             </div>
-            <p class="expected">Each attempt shows the status your worker saw and the message it sent. Two attempts after one lost reply means a duplicate.</p>
           </div>
           <span class="sr-only" id="copy-status" role="status"></span>
         </div>
@@ -169,41 +240,35 @@ await connect("http://127.0.0.1:3000").withRun({
     <section class="rust-section" id="rust" aria-labelledby="rust-heading">
       <div class="wrap run-grid">
         <div class="section-copy">
-          <h2 id="rust-heading">In Rust tests, no server<span class="accent">.</span></h2>
-          <p>The <code>sleepapi</code> crate runs the simulator inside your test process. Script how the provider replies, run your code, then assert on exactly what it sent. Each reply can be one of these:</p>
-          <ul class="steps">
-            <li>A status, with any body and headers.</li>
-            <li>A <code>429</code> with a <code>Retry-After</code> header.</li>
-            <li>A delay, which works with tokio&rsquo;s paused clock.</li>
-            <li>A lost reply: the message is captured and the caller gets an error.</li>
-          </ul>
-          <p>The types are provider-neutral: one <code>Email</code>, one <code>Sms</code> and one generic HTTP <code>Request</code>. So it stands in for SES, Twilio, Slack webhooks or any other outbound call. No Docker needed.</p>
+          <p class="eyebrow">In-process tests</p>
+          <h2 id="rust-heading">Test in Rust<span class="accent">.</span></h2>
+          <p>Run the simulator inside your test process with the <code>sleepapi</code> crate. Script a status, a delay, a rate limit or a lost reply for email, SMS and HTTP requests.</p>
+          <p>In a Rust 1.94+ project, save this test as <code>tests/lost_reply.rs</code> and run <code>cargo test --test lost_reply</code>. The caller gets an error even though the simulator captured the email.</p>
           <p>It is published on crates.io as <a href="https://crates.io/crates/sleepapi"><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16"><code>sleepapi</code></a>, with API docs on <a href="https://docs.rs/sleepapi">docs.rs</a>.</p>
-          <p class="requirements">Rust 1.94+ · tokio · MIT</p>
         </div>
         <div class="command-stack">
           <div class="command-card">
-            <div class="command-top"><span><span class="step-no">1</span> Add the dev-dependency</span><button type="button" data-copy="cmd-cargo" hidden>Copy</button></div>
-            <pre tabindex="0" aria-label="Command to add the sleepapi crate"><code id="cmd-cargo">cargo add --dev sleepapi</code></pre>
+            <div class="command-top"><span><span class="step-no">1</span> Add test dependencies</span><button type="button" data-copy="cmd-cargo" hidden>Copy</button></div>
+            <pre tabindex="0" aria-label="Command to add the sleepapi crate"><code id="cmd-cargo"><span class="kw">cargo</span> add --dev sleepapi
+<span class="kw">cargo</span> add --dev tokio --features macros,rt-multi-thread</code></pre>
           </div>
           <div class="command-card">
-            <div class="command-top"><span><span class="step-no">2</span> Write the test</span><button type="button" data-copy="code-rust" hidden>Copy</button></div>
-            <pre tabindex="0" aria-label="Rust test for a lost reply"><code id="code-rust">use sleepapi::{Email, Error, Reply, Sim};
+            <div class="command-top"><span><span class="step-no">2</span> lost_reply.rs</span><button type="button" data-copy="code-rust" hidden>Copy</button></div>
+            <pre tabindex="0" aria-label="Rust test for a lost reply"><code id="code-rust"><span class="kw">use</span> sleepapi::{Email, Error, Reply, Sim};
 
 #[tokio::test]
-async fn lost_reply_still_reaches_the_provider() {
-    let sim = Sim::new();
+<span class="kw">async</span> <span class="kw">fn</span> lost_reply_still_reaches_the_provider() {
+    <span class="kw">let</span> sim = Sim::<span class="kw">new</span>();
     sim.email()
         .reply(Reply::lost())
         .reply(Reply::status(202));
 
-    let email = Email::new("ada@example.test", "Receipt")
-        .text("Thanks for your order");
-    let result = sim.email().send(email).await;
+    <span class="kw">let</span> email = Email::<span class="kw">new</span>(<span class="str">"ada@example.test"</span>, <span class="str">"Receipt"</span>)
+        .text(<span class="str">"Thanks for your order"</span>);
+    <span class="kw">let</span> result = sim.email().send(email).<span class="kw">await</span>;
     assert_eq!(result, Err(Error::ReplyLost));
 
-    <span class="cm">// The provider did get the message, so a blind</span>
-    <span class="cm">// retry would deliver the receipt twice.</span>
+    <span class="cm">// Count captured sends even when the reply is lost.</span>
     assert_eq!(sim.email().sent().len(), 1);
 }</code></pre>
             <p class="expected">Code that makes real HTTP calls, such as <code>reqwest</code> or a provider SDK, can be pointed at <code>sim.serve()</code> instead. See the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi#code-that-makes-real-http-calls">crate README</a>.</p>
@@ -215,13 +280,18 @@ async fn lost_reply_still_reaches_the_provider() {
     <section id="docs" class="wrap docs-section" aria-labelledby="docs-heading">
       <h2 id="docs-heading">Documentation<span class="accent">.</span></h2>
       <div class="doc-links">
-        <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Script a rate limit and a lost acknowledgement, then read what the provider received.</span></a>
-        <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Keep your code and change only the official SDK&rsquo;s base URL.</span></a>
-        <a href="guide.html"><strong>Guide</strong><span>Start the server, point a worker at a run, and choose a fault.</span></a>
-        <a href="https://crates.io/crates/sleepapi"><strong><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16">Rust crate</strong><span>On crates.io. Simulate email, SMS and HTTP calls inside your Rust tests.</span></a>
+        <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement"><strong>Quickstart</strong><span>Inspect a lost reply with curl and jq.</span></a>
+        <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md"><strong>Resend and Twilio SDKs</strong><span>Run the provider SDK tests.</span></a>
+        <a href="guide.html"><strong>Guide</strong><span>Choose a fault and read the receipts.</span></a>
+        <a href="https://crates.io/crates/sleepapi"><strong><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16">Rust crate</strong><span>Simulate sends in process.</span></a>
       </div>
     </section>
   </main>
-  <footer class="wrap footer"><a class="footer-brand" href="#main">SleepAPI</a><span class="footer-note">MIT licensed · Not affiliated with Resend or Twilio</span><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8">v0.1.1-alpha.8 · Docker image and npm client</a></footer>
+
+  <footer class="wrap footer">
+    <a class="brand" href="#main"><img src="frog.webp" alt="" width="40" height="33">SleepAPI</a>
+    <span><a href="https://github.com/givtaj/sleepapi/blob/main/LICENSE">MIT licensed</a> · Independent of Resend and Twilio</span>
+    <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8">Docker &amp; npm · v0.1.1-alpha.8 <span aria-hidden="true">↗</span></a>
+  </footer>
 </body>
 </html>
