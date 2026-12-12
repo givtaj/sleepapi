@@ -78,7 +78,7 @@ to send again.
 Start the server in one terminal.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
 ```
 
 Leave the server running on `http://127.0.0.1:3000`. To run the current source

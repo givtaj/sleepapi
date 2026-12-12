@@ -6,7 +6,7 @@
 # it; see "Use with Docker Compose" in the README.
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.7
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
     ports:
       - "127.0.0.1:3000:3000"
     environment:

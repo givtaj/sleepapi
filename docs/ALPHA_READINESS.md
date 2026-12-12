@@ -1,9 +1,22 @@
 # SleepAPI alpha readiness
 
-Current release: **`0.1.1-alpha.7` — published on 7 December 2026**. It is the
-first release distributed as a prebuilt image, `ghcr.io/givtaj/sleepapi`
-(Linux AMD64 and ARM64), and as the `@sleepapi/client` npm package, as well as
-source.
+Current release: **`0.1.1-alpha.8` — published on 9 December 2026**, as a
+prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
+`@sleepapi/client` npm package, and source.
+
+## Alpha.8 release scope and verification
+
+Alpha.8 adds the image's Docker health check (`sleepapi healthcheck`), exits
+with status 64 on unknown arguments, and adds `compose.yaml`; see the
+[changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`d02faae94db26c4648e6147a0b17d39cbb618e46`](https://github.com/givtaj/sleepapi/commit/d02faae94db26c4648e6147a0b17d39cbb618e46).
+[Main CI run 48388649684](https://github.com/givtaj/sleepapi/actions/runs/48388649684)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/48402789203) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/48402789306) release
+workflows succeeded.
 
 ## Alpha.7 release scope and verification
 

@@ -1,8 +1,8 @@
 # Releasing SleepAPI
 
-The current release is **`0.1.1-alpha.7` — published on 7 December 2026**;
-see its [scope](ALPHA_READINESS.md#alpha7-release-scope-and-verification) and
-[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7).
+The current release is **`0.1.1-alpha.8` — published on 9 December 2026**;
+see its [scope](ALPHA_READINESS.md#alpha8-release-scope-and-verification) and
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8).
 The previous source prerelease, `0.1.1-alpha.6` (25 November 2026), combined
 the four fixes from PR #26 and the lost-final-reply change from PR #27; see its
 [release scope](ALPHA_READINESS.md#alpha6-release-scope-and-verification).
@@ -232,9 +232,7 @@ Use this checklist for each release and include the final results in its notes:
    After both succeed and the image pulls anonymously, update the quickstart to
    the new version, along with every other pinned image tag:
    `git grep -n 'ghcr.io/givtaj/sleepapi:[0-9]'` lists them, including
-   `compose.yaml`. The first release after alpha.7 ships the image health
-   check, so also fold the alpha.7 note in the README's "Wait until it is
-   ready" section into the surrounding text.
+   `compose.yaml`.
 
 6. **Record completion.** Put the released commit, successful CI run, release URL,
    and fresh-install result in the GitHub prerelease notes linked from the
