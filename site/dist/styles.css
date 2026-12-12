@@ -204,6 +204,8 @@ pre code { font-size: .88rem; font-weight: 400; }
 .doc-links span { display: block; color: var(--muted); margin-top: 4px; }
 .footer { justify-content: space-between; gap: 16px; padding-block: 36px; font-size: .89rem; color: var(--muted); }
 .footer .brand { font-size: 1.3rem; color: var(--ink); }
+.credits { text-align: center; }
+.credits a { display: inline-block; padding-block: 5px; color: var(--ink); }
 
 /* Guide */
 body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #34170da3, transparent); }
@@ -265,7 +267,7 @@ body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #3417
   .section-copy { position: static; }
   .section-copy p { max-width: 57ch; }
   .footer { flex-wrap: wrap; }
-  .footer > span { order: 2; width: 100%; }
+  .credits { order: 2; width: 100%; text-align: left; }
 }
 @media (max-width: 740px) {
   .masthead-inner { min-height: 68px; }

@@ -9,6 +9,8 @@
 [![docs.rs](https://img.shields.io/docsrs/sleepapi?label=docs.rs&logo=docsdotrs)](https://docs.rs/sleepapi)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
+[Website](https://sleepapi.givtaj.workers.dev/) · [Case study](https://givtaj.github.io/projects/sleepapi/)
+
 **Test how your email or SMS worker handles provider retries and lost
 acknowledgements, locally, before a real provider does it to you in production.**
 
