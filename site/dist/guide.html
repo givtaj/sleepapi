@@ -55,7 +55,7 @@
         <p>You need Docker running Linux containers (AMD64 or ARM64). Nothing leaves your machine, and there is no provider account or hosted service.</p>
         <div class="command-card"><pre tabindex="0" aria-label="Start with Docker"><code>docker run --rm --name sleepapi \
   -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.7</code></pre></div>
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8</code></pre></div>
         <p>Wait for <code>sleepapi listening</code>. Then follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">quickstart</a>: it creates a run that replies <code>429</code> and then accepts a message and drops the reply, sends the same email twice, and reads back what the simulated provider received. Stop the server with <code>docker stop --timeout 7 sleepapi</code>.</p>
         <p>To build from source instead, clone the repository and run <code>cargo run --locked --bin sleepapi</code> with Rust 1.94 or newer.</p>
       </section>
@@ -92,6 +92,6 @@ messaging.api.baseUrl = run.providerBaseUrl("twilio")</code></pre></div>
       </section>
     </article>
   </main>
-  <footer class="wrap footer"><a class="footer-brand" href="index.html">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.7">v0.1.1-alpha.7 · Docker image and npm client</a></footer>
+  <footer class="wrap footer"><a class="footer-brand" href="index.html">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8">v0.1.1-alpha.8 · Docker image and npm client</a></footer>
 </body>
 </html>
