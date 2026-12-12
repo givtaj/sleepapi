@@ -3,60 +3,51 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#faf9f5">
+  <meta name="theme-color" content="#090909">
   <meta name="description" content="Start SleepAPI with Docker, point a Resend, Twilio or plain HTTP worker at a run, and read the receipts after a lost reply.">
   <title>Developer guide · SleepAPI</title>
   <link rel="icon" type="image/webp" href="frog.webp">
   <link rel="stylesheet" href="styles.css">
-  <style>
-    .guide { display: grid; grid-template-columns: minmax(160px, 1fr) minmax(0, 3fr); gap: clamp(24px, 6vw, 86px); padding-block: clamp(32px, 5vw, 72px); }
-    .guide nav { align-self: start; position: sticky; top: 24px; display: grid; gap: 12px; }
-    .guide article { max-width: 700px; }
-    .guide h1 { font-size: clamp(2.8rem, 5vw, 4.5rem); margin: 0 0 28px; }
-    .guide h2 { font-size: clamp(1.7rem, 3vw, 2.4rem); line-height: 1.1; letter-spacing: -.05em; }
-    .guide h3 { font-size: 1.06rem; margin: 20px 0 0; }
-    .guide p, .guide ul, .guide .command-card { margin-block: 12px; }
-    .guide ul { padding-inline-start: 1.2em; }
-    .guide section { border-top: 1px solid var(--line); padding-block: 24px; scroll-margin-top: 20px; }
-    .guide a { text-decoration: underline; text-underline-offset: .2em; }
-    .guide a:hover { color: var(--accent); }
-    .guide :not(pre) > code { font-size: .9em; overflow-wrap: anywhere; }
-    @media (max-width: 740px) {
-      .guide { grid-template-columns: minmax(0, 1fr); gap: 26px; }
-      .guide nav { position: static; display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: .9rem; }
-    }
-  </style>
+  <script defer src="local.js"></script>
 </head>
 <body>
   <a class="skip" href="#main">Skip to content</a>
   <header class="masthead">
     <div class="wrap masthead-inner">
-      <a class="brand" href="index.html" aria-label="SleepAPI home"><img src="frog.webp" alt="" width="45" height="37">SleepAPI</a>
+      <a class="brand" href="index.html#main" aria-label="SleepAPI home"><img src="frog.webp" alt="" width="50" height="41">SleepAPI</a>
       <nav aria-label="Main navigation">
-        <a class="nav-demo" href="index.html#demo">Demo</a>
+        <a href="index.html#demo">Demo</a>
         <a href="index.html#run">Run locally</a>
         <a href="index.html#rust">Rust</a>
         <a href="#main" aria-current="page">Docs</a>
-        <a class="github" href="https://github.com/givtaj/sleepapi">GitHub</a>
       </nav>
+      <a class="github" aria-label="GitHub" href="https://github.com/givtaj/sleepapi">
+        <svg width="19" height="19" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.79-.25.79-.56v-2.16c-3.2.7-3.88-1.36-3.88-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.77 2.71 1.26 3.37.97.1-.75.4-1.26.73-1.55-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11.06 11.06 0 0 1 5.76 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05a4.46 4.46 0 0 1 1.19 3.09c0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.16c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
+        <span>GitHub</span><span class="arrow" aria-hidden="true">↗</span>
+      </a>
     </div>
   </header>
   <main class="wrap guide" id="main">
     <nav aria-label="Guide contents">
+      <p class="eyebrow">On this page</p>
       <a href="#getting-started">Getting started</a>
       <a href="#your-worker">Point your worker at a run</a>
       <a href="#lost-replies">Lost replies</a>
       <a href="#evidence">About the recorded demo</a>
     </nav>
     <article>
-      <h1>Developer guide</h1>
+      <h1>Developer <em>guide</em></h1>
+      <p class="lede">Reproduce a provider failure locally. Compare what your worker saw with what SleepAPI recorded.</p>
       <section id="getting-started" aria-labelledby="start-heading">
         <h2 id="start-heading">Getting started</h2>
-        <p>You need Docker running Linux containers (AMD64 or ARM64). Nothing leaves your machine, and there is no provider account or hosted service.</p>
-        <div class="command-card"><pre tabindex="0" aria-label="Start with Docker"><code>docker run --rm --name sleepapi \
+        <p>You need Docker running Linux containers (AMD64 or ARM64). The server listens on loopback. Use synthetic values for messages and SDK credentials.</p>
+        <div class="command-card">
+          <div class="command-top"><span>Start the server</span><button type="button" data-copy="cmd-docker" hidden>Copy</button></div>
+          <pre tabindex="0" aria-label="Start with Docker"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi \
   -p 127.0.0.1:3000:3000 \
   ghcr.io/givtaj/sleepapi:0.1.1-alpha.8</code></pre></div>
-        <p>Wait for <code>sleepapi listening</code>. Then follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">quickstart</a>: it creates a run that replies <code>429</code> and then accepts a message and drops the reply, sends the same email twice, and reads back what the simulated provider received. Stop the server with <code>docker stop --timeout 7 sleepapi</code>.</p>
+        <p>Wait for <code>sleepapi listening</code>. Follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">quickstart</a> to send the same email twice. The simulator replies <code>429</code> first, then accepts the second attempt and drops the reply.</p>
+        <p>Stop the server with <code>docker stop --timeout 7 sleepapi</code>.</p>
         <p>To build from source instead, clone the repository and run <code>cargo run --locked --bin sleepapi</code> with Rust 1.94 or newer.</p>
       </section>
       <section id="your-worker" aria-labelledby="worker-heading">
@@ -65,15 +56,16 @@
         <ul>
           <li><strong>Resend or Twilio SDK.</strong> Install <a href="https://www.npmjs.com/package/@sleepapi/client"><img class="pkg-icon" src="icons/npm.svg" alt="" width="16" height="16"><code>@sleepapi/client</code> from npm</a>, create a run, and set the official SDK&rsquo;s base URL to it. Your sending code stays unchanged. See the <a href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK example</a>.</li>
           <li><strong>Node.js, TypeScript or Rust.</strong> Use the bundled clients described in the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/messaging.md">messaging guide</a>.</li>
-          <li><strong>Rust tests, no server.</strong> Add the <a href="https://crates.io/crates/sleepapi"><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16"><code>sleepapi</code> crate from crates.io</a> as a dev-dependency (<code>cargo add --dev sleepapi</code>) and script replies in process, with no Docker. See the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi">crate README</a>.</li>
-          <li><strong>Any other HTTP client.</strong> Set its base URL to <code>http://127.0.0.1:3000/runs/{run_id}/http/latest</code>. Every request below that URL takes the next scripted step, whatever its method, path or body. See <a href="https://github.com/givtaj/sleepapi/blob/main/docs/recovery-runs.md#point-an-unmodified-client-at-a-run">recovery runs</a>.</li>
+          <li><strong>Rust tests, no server.</strong> Add the <a href="https://crates.io/crates/sleepapi"><img class="pkg-icon" src="icons/rust.svg" alt="" width="16" height="16"><code>sleepapi</code> crate from crates.io</a> as a dev-dependency (<code>cargo add --dev sleepapi</code>) and script replies in process, with no Docker. Try the <a href="index.html#rust">in-process test</a> or see the <a href="https://github.com/givtaj/sleepapi/tree/main/crates/sleepapi">crate README</a>.</li>
+          <li><strong>Any other HTTP client.</strong> Set its base URL to <code>http://127.0.0.1:3000/runs/{run_id}/http/latest</code>. Requests under that URL consume the next scripted step. OPTIONS preflight requests are excluded. See <a href="https://github.com/givtaj/sleepapi/blob/main/docs/recovery-runs.md#point-an-unmodified-client-at-a-run">recovery runs</a>.</li>
         </ul>
-        <div class="command-card"><pre tabindex="0" aria-label="Install the client and point the SDKs at a run"><code>npm install --save-dev @sleepapi/client
-
-<span class="cm">// inside withRun(...), per the SDK example</span>
-new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") })
-messaging.api.baseUrl = run.providerBaseUrl("twilio")</code></pre></div>
-        <p>Afterwards, assert on the captured messages (<code>GET /runs/{run_id}/messages</code>) and attempt receipts (<code>GET /runs/{run_id}/receipts</code>) from your test suite.</p>
+        <div class="command-card">
+          <div class="command-top"><span>Node.js 20+ · SDK examples</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
+          <pre tabindex="0" aria-label="Install client and SDKs"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.8 \
+  resend@6.42.0 twilio@6.4.0</code></pre>
+        </div>
+        <p>Copy a <a href="index.html#run">Resend or Twilio example</a>. Inside <code>withRun</code>, use <code>run.providerBaseUrl("resend")</code> or <code>run.providerBaseUrl("twilio")</code> to route the SDK to your simulation.</p>
+        <p>Before the run closes, assert on the captured messages (<code>GET /runs/{run_id}/messages</code>) and attempt receipts (<code>GET /runs/{run_id}/receipts</code>) from your test suite.</p>
       </section>
       <section id="lost-replies" aria-labelledby="fault-heading">
         <h2 id="fault-heading">Lost replies</h2>
@@ -84,14 +76,27 @@ messaging.api.baseUrl = run.providerBaseUrl("twilio")</code></pre></div>
         </ul>
         <p>The worker sees a missing reply in both cases. When testing your own client, capture its sends and final decision. Compare those observations with the simulator’s record for the same run, generation, and attempt.</p>
         <p>Each run retains its latest 32 attempts in memory. Reset, expiry, deletion, or restarting SleepAPI can remove the evidence. A missing receipt leaves acceptance unknown. For the restart test, keep SleepAPI running and restart only the worker.</p>
-        <p><a href="index.html#demo">See the naive and fixed workers side by side</a>, or read the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/response-fixtures.md#transport-faults">fault reference</a>.</p>
+        <p><a href="index.html#demo">Compare the two restart decisions</a>, or read the <a href="https://github.com/givtaj/sleepapi/blob/main/docs/response-fixtures.md#transport-faults">fault reference</a>.</p>
       </section>
       <section id="evidence" aria-labelledby="evidence-heading">
         <h2 id="evidence-heading">About the recorded demo</h2>
-        <p>The homepage demo shows a synthetic worker test recorded on alpha.7 with <code>scripts/verify-lost-reply.py --installed-binary</code>, on a Linux x86_64 build of the alpha.7 tag source. Every worker received zero response bytes. Across three polls after restart, the receipt-checking worker sent once more after <code>connection_drop</code> (run-1) and zero times after <code>accept_then_drop</code> (run-2). A naive worker that resent without checking the receipt made a second send after <code>accept_then_drop</code> (run-3), so the provider accepted the same email twice. The <a href="lost-reply.json">recorded JSON report</a> has the details.</p>
+        <p>The <a href="index.html#demo">homepage replay</a> illustrates two synthetic worker runs from <a href="lost-reply.json">the original JSON report</a>. The test used the generic attempts endpoint on loopback. The envelope represents a send intent. No provider SDK, email delivery or SMS delivery was involved.</p>
+        <p>Both workers saw EOF, zero response bytes and no HTTP status. Each restarted with an ambiguous intent and polled three times.</p>
+        <ul>
+          <li><strong>run-3 · Retry.</strong> The first receipt records <code>provider_accepted: true</code>. The retry completed with HTTP 200. Together these count as two simulated acceptances. The second receipt has no separate acceptance flag.</li>
+          <li><strong>run-2 · Check receipt.</strong> The first receipt records <code>provider_accepted: true</code>. The restarted worker checked it and skipped the second send, leaving one simulated acceptance.</li>
+          <li><strong>run-1 · Control.</strong> A plain <code>connection_drop</code> recorded <code>provider_accepted: false</code>, so the worker retried. The control is in the JSON only.</li>
+        </ul>
+        <p>The playback timing is illustrative. For real deployments, check which receipts and idempotency guarantees your provider offers. These results establish no delivery guarantee.</p>
+        <p>The recording used <a href="https://github.com/givtaj/sleepapi/blob/v0.1.1-alpha.7/scripts/verify-lost-reply.py"><code>scripts/verify-lost-reply.py --installed-binary</code></a> on a Linux x86_64 build from the alpha.7 tag. The setup commands use the newer alpha.8 image and client.</p>
       </section>
+      <span class="sr-only" id="copy-status" role="status"></span>
     </article>
   </main>
-  <footer class="wrap footer"><a class="footer-brand" href="index.html">SleepAPI</a><a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8">v0.1.1-alpha.8 · Docker image and npm client</a></footer>
+  <footer class="wrap footer">
+    <a class="brand" href="index.html"><img src="frog.webp" alt="" width="40" height="33">SleepAPI</a>
+    <span><a href="https://github.com/givtaj/sleepapi/blob/main/LICENSE">MIT licensed</a> · Independent of Resend and Twilio</span>
+    <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8">Docker &amp; npm · v0.1.1-alpha.8 <span aria-hidden="true">↗</span></a>
+  </footer>
 </body>
 </html>
