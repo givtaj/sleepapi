@@ -89,6 +89,19 @@ em { color: var(--accent); font: italic 1.12em/.8 "Instrument Serif", Georgia, s
 .secondary { border: 1px solid #fff6; }
 .secondary:hover { border-color: var(--accent); }
 .text-link { padding-inline: 0; font-weight: 540; }
+/* The recorded result stays readable without playing the demo. */
+.tally { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; max-width: 33em; margin-top: 26px; }
+.tally + .actions { margin-top: 26px; }
+.tally p { display: flex; align-items: start; gap: 12px; padding-top: 13px; border-top: 2px solid var(--line); color: var(--muted); font-size: .95rem; line-height: 1.42; }
+.tally strong { font-size: 2.7rem; line-height: .86; font-weight: 560; letter-spacing: -.04em; }
+.tally b { color: var(--ink); font-weight: 600; }
+.tally .tally-retry { border-color: var(--accent); }
+.tally-retry strong { color: var(--accent); }
+.trust { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 20px 0 0; padding: 0; font: .78rem/1.5 var(--mono); color: #b3aaa5; }
+.trust li { display: flex; align-items: center; gap: 9px; }
+.trust li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.trust a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #83736a; }
+.trust a:hover { color: var(--accent); }
 #decision .actions { gap: 12px; }
 #results { max-width: 530px; }
 #results h2 { font-size: clamp(3rem, 5vw, 5rem); }
@@ -231,6 +244,11 @@ body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #3417
   .scene { max-width: 97svh; justify-self: center; margin-left: 3%; }
   .actions { margin-top: 23px; }
   .transport { min-height: 82px; padding-block: 12px; }
+  .tally { margin-top: 18px; gap: 16px; }
+  .tally + .actions { margin-top: 20px; }
+  .tally p { font-size: .9rem; padding-top: 10px; }
+  .tally strong { font-size: 2.3rem; }
+  .trust { margin-top: 14px; }
   .provenance { padding-block: 14px 21px; }
 }
 @media (max-width: 1120px) {
@@ -288,6 +306,11 @@ body:has(.guide) { background: radial-gradient(ellipse 42% 520px at 85% 0, #3417
   .actions { margin-top: 19px; gap: 20px; }
   .action:not(.text-link) { padding-inline: 18px; }
   #results { margin-inline: auto; }
+  .tally { margin: 18px auto 0; gap: 14px; text-align: left; }
+  .tally + .actions { margin-top: 19px; }
+  .tally p { gap: 9px; font-size: .84rem; line-height: 1.38; }
+  .tally strong { font-size: 2.1rem; }
+  .trust { justify-content: center; margin-top: 16px; font-size: .7rem; gap: 4px 16px; }
   .comparison h3 { align-items: center; }
   .scene { width: min(119%, 540px); margin: 5px 0 0; justify-self: center; }
   .endpoint { font-size: clamp(.85rem, 3.65vw, 1rem); }

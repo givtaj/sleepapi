@@ -88,6 +88,12 @@ async function exercise(mobile) {
       }
     }
 
+    // Install only the client, so an SDK the project already uses keeps its version and place.
+    async function checkInstall() {
+      assert.equal((await page.textContent("#cmd-npm")).trim(),
+        "npm install --save-dev @sleepapi/client@0.1.1-alpha.8");
+    }
+
     async function checkAnchors() {
       const bad = await page.evaluate(() => [...document.links]
         .filter(link => link.hash && link.pathname === location.pathname &&
@@ -101,6 +107,12 @@ async function exercise(mobile) {
     await page.evaluate(() => document.fonts.ready);
     await stage("send");
     await fits();
+    // The recorded result and the trust line are readable before anyone presses Play.
+    assert(await page.isVisible(".tally"));
+    assert.match(await page.innerText(".tally-retry"), /^2\s+Your customer gets it twice\b/);
+    assert.match(await page.innerText(".tally-check"), /^1\s+Sent exactly once\b/);
+    assert.match(await page.innerText(".trust"), /Open source[\s\S]*Nothing leaves it/);
+    await checkInstall();
     await activate("#play");
     if (!mobile) {
       await page.waitForSelector("#play.pause");
@@ -122,8 +134,9 @@ async function exercise(mobile) {
       await page.waitForSelector(choice === "retry" ? ".retry-receipt" : ".first-receipt");
       assert.equal(await page.innerText("#provider-state"), choice === "retry" ? "Accepted twice" : "Accepted once");
       const results = await page.innerText("#results");
-      assert.match(results, /\b2\s*(?:accept|simulated)/i);
-      assert.match(results, /\b1\s*(?:accept|simulated)/i);
+      assert.match(results, /\b2\s*emails accepted\b/);
+      assert.match(results, /\b1\s*email accepted\b/);
+      assert.match(await page.innerText("#verdict"), choice === "retry" ? /^Sent twice\.$/ : /^Sent once\.$/);
       await fits();
       if (choice === "retry") {
         await activate("#play");
@@ -156,6 +169,7 @@ async function exercise(mobile) {
     const guide = await page.locator('a[href$="guide.html#evidence"]').first().getAttribute("href");
     await page.goto(new URL(guide, origin).href);
     await checkAnchors();
+    await checkInstall();
     await checkCopyButtons();
     // If the clipboard is unavailable, selecting plain command text still works.
     await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("unavailable"); }; });

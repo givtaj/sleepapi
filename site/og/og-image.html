@@ -8,19 +8,28 @@
   <script defer src="../dist/scene.js"></script>
   <style>
     body { width: 1200px; height: 630px; overflow: hidden; }
-    #demo { display: grid; align-items: center; grid-template-columns: 48% 52%; height: 100%; margin: 0; padding: 0 0 0 65px; }
-    .brand { font-size: 34px; margin-bottom: 48px; }
-    .story h1 { font-size: 94px; margin: 0 0 40px; }
-    .eyebrow { font-size: 18px; }
-    .scene { width: 115%; max-width: none; margin: 0 0 0 -12%; }
+    #demo { display: grid; align-items: center; grid-template-columns: 50% 50%; height: 100%; margin: 0; padding: 0 0 0 65px; }
+    .brand { font-size: 32px; margin-bottom: 34px; }
+    .eyebrow { font-size: 17px; }
+    .story h1 { font-size: 84px; margin: 18px 0 34px; }
+    .scene { width: 124%; max-width: none; margin: 40px 0 0 -16%; }
+    /* The recorded result, readable at link-preview size. */
+    .tally { margin: 0; max-width: none; grid-template-columns: auto auto; justify-content: start; gap: 34px; }
+    .tally p { gap: 14px; padding-top: 16px; border-top-width: 3px; font-size: 20px; line-height: 1.3; }
+    .tally strong { font-size: 68px; line-height: .8; }
+    .tally span { display: grid; }
   </style>
 </head>
 <body>
   <div id="demo">
     <div class="story">
       <div class="brand"><img src="../dist/mark.svg" alt="">SleepAPI</div>
+      <p class="eyebrow">Local stand-in for Resend and Twilio</p>
       <h1>Would your <br>worker send <br>it <em>twice?</em></h1>
-      <p class="eyebrow">Local email &amp; SMS testing</p>
+      <div class="tally">
+        <p class="tally-retry"><strong>2</strong><span><b>emails accepted</b>after a blind retry</span></p>
+        <p class="tally-check"><strong>1</strong><span><b>email accepted</b>after a receipt check</span></p>
+      </div>
     </div>
     <div class="scene">
       <div class="stage">

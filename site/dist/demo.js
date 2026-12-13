@@ -64,7 +64,7 @@
     byId("intro").hidden = decision || result;
     byId("decision").hidden = !decision;
     byId("results").hidden = !result;
-    if (result) byId("verdict").textContent = choice === "retry" ? "You retried." : "You checked.";
+    if (result) byId("verdict").textContent = choice === "retry" ? "Sent twice." : "Sent once.";
 
     const position = result ? steps.length - 1 : steps.findIndex(step => step.dataset.step === stage);
     steps.forEach((step, index) => {

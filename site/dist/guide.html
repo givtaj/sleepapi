@@ -60,11 +60,10 @@
           <li><strong>Any other HTTP client.</strong> Set its base URL to <code>http://127.0.0.1:3000/runs/{run_id}/http/latest</code>. Requests under that URL consume the next scripted step. OPTIONS preflight requests are excluded. See <a href="https://github.com/givtaj/sleepapi/blob/main/docs/recovery-runs.md#point-an-unmodified-client-at-a-run">recovery runs</a>.</li>
         </ul>
         <div class="command-card">
-          <div class="command-top"><span>Node.js 20+ · SDK examples</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
-          <pre tabindex="0" aria-label="Install client and SDKs"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.8 \
-  resend@6.42.0 twilio@6.4.0</code></pre>
+          <div class="command-top"><span>Node.js 20+ · Install the client</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
+          <pre tabindex="0" aria-label="Install the client"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.8</code></pre>
         </div>
-        <p>Copy a <a href="index.html#run">Resend or Twilio example</a>. Inside <code>withRun</code>, use <code>run.providerBaseUrl("resend")</code> or <code>run.providerBaseUrl("twilio")</code> to route the SDK to your simulation.</p>
+        <p>Keep the <code>resend</code> or <code>twilio</code> dependency your worker already has. Only the client is a dev dependency. Copy a <a href="index.html#run">Resend or Twilio example</a>. Inside <code>withRun</code>, use <code>run.providerBaseUrl("resend")</code> or <code>run.providerBaseUrl("twilio")</code> to route the SDK to your simulation.</p>
         <p>Before the run closes, assert on the captured messages (<code>GET /runs/{run_id}/messages</code>) and attempt receipts (<code>GET /runs/{run_id}/receipts</code>) from your test suite.</p>
       </section>
       <section id="lost-replies" aria-labelledby="fault-heading">
