@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1-alpha.9 — 2026-12-14
+
+Runs can be loaded from a file at startup, so repeated checks have fixed URLs.
 
 - Load prepared runs from a JSON file at startup. Set `SLEEPAPI_RUNS_FILE` to
   the file's path; each entry is a `POST /runs` body plus a `run_id` of your
