@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Load prepared runs from a JSON file at startup. Set `SLEEPAPI_RUNS_FILE` to
+  the file's path; each entry is a `POST /runs` body plus a `run_id` of your
+  choice, so tests and Compose services can use fixed URLs. The runs last until
+  deleted or SleepAPI stops unless an entry sets `ttl_ms`, and a restart creates
+  them again from the file. The file can be mounted read-only into a read-only
+  container. Any problem in it stops startup with a message naming the entry and
+  step. `/metadata` reports the new `runs_file` capability. See
+  [Load runs from a file at startup](docs/recovery-runs.md#load-runs-from-a-file-at-startup)
+  and the [Compose example](examples/prepared-runs/compose.yaml).
+- The Resend and Twilio provider routes accept `latest` as the generation, like
+  `/runs/{run_id}/http/latest`, so an SDK base URL keeps working after a reset.
+- Startup errors print as one `sleepapi: ...` line instead of a Rust debug
+  structure, and a port already in use names the address.
+
 ## 0.1.1-alpha.8 — 2026-12-09
 
 The image now reports its own health and rejects unknown arguments.

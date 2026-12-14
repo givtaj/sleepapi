@@ -126,6 +126,10 @@ impl ApiError {
         }
     }
 
+    pub fn message(&self) -> &str {
+        &self.error.message
+    }
+
     pub fn capacity_exceeded() -> Self {
         Self {
             status: StatusCode::TOO_MANY_REQUESTS,

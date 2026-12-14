@@ -96,6 +96,30 @@ jobs:
           curl -fsS http://127.0.0.1:3000/health
           docker compose down --timeout 7
           docker image rm "$image"
+      - name: Verify runs loaded from a file at startup
+        run: |
+          # The example mounts its runs file read-only into a read-only container.
+          compose="docker compose --file examples/prepared-runs/compose.yaml"
+          image=$($compose config --images)
+          docker tag sleepapi:ci "$image"
+          $compose up --detach --wait --wait-timeout 30 --pull never --no-build
+          run=http://127.0.0.1:3000/runs/payments-flaky
+          curl -fsS "$run" | python3 -c 'import json, sys; r = json.load(sys.stdin); assert (r["generation"], r["ttl_ms"]) == (1, None), r'
+          for expected in 503 503 200; do
+            test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$run/http/latest/v1/charges")" = "$expected"
+          done
+          $compose down --timeout 7
+          docker image rm "$image"
+          # An invalid file stops startup with exit 1 and a readable error.
+          dir=$(mktemp -d) && chmod 755 "$dir"
+          printf '{"runs":[{"run_id":"run-1","sequence":[{"status_code":200}]}]}' > "$dir/runs.json"
+          chmod 644 "$dir/runs.json"
+          status=0
+          docker run --rm --read-only --volume "$dir/runs.json:/runs.json:ro" \
+            --env SLEEPAPI_RUNS_FILE=/runs.json sleepapi:ci 2> "$dir/stderr" || status=$?
+          cat "$dir/stderr"
+          test "$status" = 1
+          grep -F 'sleepapi: invalid SLEEPAPI_RUNS_FILE /runs.json: runs[0]: run_id "run-1"' "$dir/stderr"
       - name: Verify benchmark container ownership and cleanup
         run: python3 -B scripts/benchmark-ownership-smoke.py sleepapi:ci
       - name: Set up Node.js for messaging tests

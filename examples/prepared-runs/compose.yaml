@@ -1,0 +1,25 @@
+# Starts SleepAPI with the runs in runs.json already created, so other services
+# can use fixed URLs such as
+# http://sleepapi:3000/runs/payments-flaky/http/latest.
+#
+#   docker compose -f examples/prepared-runs/compose.yaml up --build
+#
+# Runs files need a SleepAPI release after 0.1.1-alpha.8. Until one is
+# published, this file builds the image from the checkout. Once it is, replace
+# `build` and `image` with the published image, such as
+# ghcr.io/givtaj/sleepapi:<version>.
+services:
+  sleepapi:
+    build: ../..
+    image: sleepapi:dev
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SLEEPAPI_RUNS_FILE: /etc/sleepapi/runs.json
+    volumes:
+      # Read-only, and readable by the image's user (65532).
+      - ./runs.json:/etc/sleepapi/runs.json:ro
+    stop_grace_period: 7s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges"]

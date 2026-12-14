@@ -239,7 +239,8 @@ docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
 The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
 Leave it as it is and choose the host address and port with `-p`. The server
 keeps runs in memory and writes no files, so no volume is needed and the
-container also works with `--read-only`.
+container also works with `--read-only`. A [runs file](#load-prepared-runs-at-startup)
+is only read, so it can be mounted read-only too.
 
 Stop it from another terminal with `docker stop --timeout 7 sleepapi`. The default
 application grace period is five seconds; keep Docker's stop timeout longer than
@@ -277,6 +278,68 @@ services:
     depends_on:
       - sleepapi
 ```
+
+### Load prepared runs at startup
+
+Runs you create with `POST /runs` are gone after a restart. For checks you
+repeat often, list the runs in a JSON file and set `SLEEPAPI_RUNS_FILE` to its
+path. SleepAPI creates them at startup with the IDs you choose, so other
+services can use fixed URLs. Each entry is a `POST /runs` body plus a `run_id`:
+
+```json
+{
+  "runs": [
+    {
+      "run_id": "payments-flaky",
+      "sequence": [
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 200, "duration_ms": 50 }
+      ]
+    }
+  ]
+}
+```
+
+This needs a release after alpha.8; the published `0.1.1-alpha.8` image
+ignores the variable. Until then, [build the image](#build-the-current-source)
+as `sleepapi:dev`. Mount the file read-only next to the service that uses it:
+
+```yaml
+services:
+  sleepapi:
+    image: sleepapi:dev
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SLEEPAPI_RUNS_FILE: /etc/sleepapi/runs.json
+    volumes:
+      - ./sleepapi-runs.json:/etc/sleepapi/runs.json:ro
+    read_only: true
+    stop_grace_period: 7s
+
+  worker:
+    build: .
+    environment:
+      PAYMENTS_BASE_URL: http://sleepapi:3000/runs/payments-flaky/http/latest
+    depends_on:
+      sleepapi:
+        condition: service_healthy
+```
+
+Runs from the file do not expire unless an entry sets `ttl_ms`. A mistake in the
+file stops SleepAPI at startup with a message that names the entry, for example
+`sleepapi: invalid SLEEPAPI_RUNS_FILE /etc/sleepapi/runs.json: runs[0] "payments-flaky": sequence[1]: duration_ms must be in 0..=30000`.
+The file must exist on the host before `docker compose up` and be readable by
+all users (`chmod 644`), because the image runs as user 65532.
+
+Between checks, reset a run to start its sequence again, or run
+`docker compose restart sleepapi` to recreate every run from the file. URLs with
+`latest` as the generation keep working after a reset. The
+[recovery-run guide](docs/recovery-runs.md#load-runs-from-a-file-at-startup) has
+the full file format and reset commands, and
+[examples/prepared-runs](examples/prepared-runs/compose.yaml) is a runnable
+Compose example.
 
 ### Use in GitHub Actions
 
@@ -476,8 +539,8 @@ exhausting the shared capacity returns HTTP `429`, `Retry-After: 1`, and:
 | `POST /runs/{run_id}/attempts` | Consume the next sequence step using the current generation |
 | any method on `/runs/{run_id}/http/{generation}` and paths below it | Base URL for an unmodified client: each request takes the next step; `generation` is a number or `latest` (since alpha.7) |
 | `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (since alpha.7) |
-| `POST /runs/{run_id}/providers/{generation}/resend/emails` | Resend-shaped send for the official SDK; captured like an email (since alpha.7) |
-| `POST /runs/{run_id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json` | Twilio-shaped send for the official SDK; captured like an SMS (since alpha.7) |
+| `POST /runs/{run_id}/providers/{generation}/resend/emails` | Resend-shaped send for the official SDK; captured like an email (since alpha.7). `generation` can also be `latest` after alpha.8 |
+| `POST /runs/{run_id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json` | Twilio-shaped send for the official SDK; captured like an SMS (since alpha.7). `generation` can also be `latest` after alpha.8 |
 | `GET /runs/{run_id}/messages` | Inspect messages among the 32 most recent admissions |
 | `GET /runs/{run_id}/receipts` | Inspect the newest bounded attempt receipts |
 | `POST /runs/{run_id}/reset` | Advance generation, restart the sequence and clear receipts |
@@ -565,6 +628,7 @@ credentials are not enabled. CORS controls browser access; it is not authenticat
 | `SLEEPAPI_MAX_IN_FLIGHT` | `64` | Shared active-wait limit; `1`–`1024` |
 | `SLEEPAPI_SHUTDOWN_GRACE_MS` | `5000` | Time to drain after first Ctrl-C/SIGTERM; `1`–`60000` |
 | `SLEEPAPI_CORS_ORIGINS` | Empty | Comma-separated exact frontend origins; empty disables CORS |
+| `SLEEPAPI_RUNS_FILE` | Unset | JSON file of runs to create at startup; see [Load prepared runs at startup](#load-prepared-runs-at-startup) (after alpha.8) |
 | `RUST_LOG` | `sleepapi=info` | Tracing filter |
 
 With Docker, pass each variable with `-e` and choose the host port with `-p`:
@@ -586,8 +650,9 @@ cargo run --locked
 ```
 
 If the configured maximum is below the default 400 ms, provide `duration_ms`
-explicitly. Invalid configuration stops startup. The server defaults to loopback;
-it is a local development tool with no authentication.
+explicitly. Invalid configuration stops startup with exit status 1 and a
+one-line `sleepapi: ...` message on standard error. The server defaults to
+loopback; it is a local development tool with no authentication.
 
 `sleepapi healthcheck` requests `/health` from the server at `SLEEPAPI_ADDR`
 and exits `0` only when it answers `200`. The image's Docker health check uses it.

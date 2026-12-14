@@ -18,7 +18,7 @@ use serde::Deserialize;
 use crate::{
     AppState, Object,
     error::ApiError,
-    runs::{Connection, Email, Message, Recipients, Sms, execute_attempt},
+    runs::{Connection, Email, Message, Recipients, Sms, execute_attempt, parse_generation},
 };
 
 /// Provider payloads carry HTML bodies and small inline attachments.
@@ -53,12 +53,13 @@ struct ResendEmail {
 
 async fn resend(
     State(state): State<AppState>,
-    path: Result<Path<(String, u64)>, PathRejection>,
+    path: Result<Path<(String, String)>, PathRejection>,
     version: Version,
     connection: Connection,
     payload: Result<Json<Object<ResendEmail>>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Path((id, generation)) = path.map_err(invalid_path)?;
+    let generation = parse_generation(&generation)?;
     let Json(Object(email)) = payload?;
     require_sender(&email.from)?;
     let message = Message::Email(Email {
@@ -72,15 +73,7 @@ async fn resend(
         reply_to: email.reply_to.map(Recipients::compact),
     });
     message.validate()?;
-    execute_attempt(
-        state,
-        id,
-        version,
-        connection,
-        Some(generation),
-        Some(message),
-    )
-    .await
+    execute_attempt(state, id, version, connection, generation, Some(message)).await
 }
 
 /// The Twilio Messages create form, read as ordered pairs because `MediaUrl`
@@ -124,12 +117,13 @@ impl TwilioSms {
 
 async fn twilio(
     State(state): State<AppState>,
-    path: Result<Path<(String, u64, String)>, PathRejection>,
+    path: Result<Path<(String, String, String)>, PathRejection>,
     version: Version,
     connection: Connection,
     mut request: Request,
 ) -> Result<Response, ApiError> {
     let Path((id, generation, _account)) = path.map_err(invalid_path)?;
+    let generation = parse_generation(&generation)?;
     let media = request
         .headers()
         .get(header::CONTENT_TYPE)
@@ -176,15 +170,7 @@ async fn twilio(
         media_urls: sms.media_urls,
         content_sid: sms.content_sid,
     });
-    execute_attempt(
-        state,
-        id,
-        version,
-        connection,
-        Some(generation),
-        Some(message),
-    )
-    .await
+    execute_attempt(state, id, version, connection, generation, Some(message)).await
 }
 
 fn invalid_path(error: PathRejection) -> ApiError {
