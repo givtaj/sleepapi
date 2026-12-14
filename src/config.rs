@@ -1,4 +1,4 @@
-use std::{env, io, net::SocketAddr, str::FromStr};
+use std::{env, io, net::SocketAddr, path::PathBuf, str::FromStr};
 
 use axum::http::{HeaderValue, Uri};
 
@@ -9,6 +9,8 @@ pub struct Config {
     pub max_in_flight: usize,
     pub shutdown_grace_ms: u64,
     pub cors_allowed_origins: Vec<String>,
+    /// A JSON file of prepared runs to create at startup. See `docs/recovery-runs.md`.
+    pub runs_file: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -19,6 +21,7 @@ impl Default for Config {
             max_in_flight: 64,
             shutdown_grace_ms: 5_000,
             cors_allowed_origins: Vec::new(),
+            runs_file: None,
         }
     }
 }
@@ -37,6 +40,10 @@ impl Config {
                 .filter(|origin| !origin.is_empty())
                 .map(str::to_owned)
                 .collect(),
+            // Read when the router starts, so `healthcheck` does not need the file.
+            runs_file: env::var_os("SLEEPAPI_RUNS_FILE")
+                .filter(|path| !path.is_empty())
+                .map(PathBuf::from),
         };
         config.validate()?;
         Ok(config)

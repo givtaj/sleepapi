@@ -167,6 +167,40 @@ async fn create_run(app: &Router, statuses: &[u16]) -> String {
 }
 
 #[tokio::test]
+async fn latest_provider_generation_follows_resets() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[201, 202]).await;
+    let email_path = format!("{base}/providers/latest/resend/emails");
+    let sms_path =
+        format!("{base}/providers/latest/twilio/2010-04-01/Accounts/ACtest/Messages.json");
+    let email = json!({"from":"sender@example.test","to":"reader@example.test","subject":"Hi","text":"mail"}).to_string();
+    let sms = "From=%2B1000&To=%2B2000&Body=Hi";
+    assert_eq!(
+        request(&app, "POST", &email_path, JSON, &email).await.0,
+        StatusCode::CREATED
+    );
+    let reset = json!({"generation":1}).to_string();
+    let (status, summary) = request(&app, "POST", &format!("{base}/reset"), JSON, &reset).await;
+    assert_eq!(
+        (status, summary["generation"].clone()),
+        (StatusCode::OK, json!(2))
+    );
+    // The same URLs reach generation 2 and its first step, from either provider.
+    assert_eq!(
+        request(&app, "POST", &sms_path, FORM, sms).await.0,
+        StatusCode::CREATED
+    );
+    assert_eq!(
+        request(&app, "POST", &email_path, JSON, &email).await.0,
+        StatusCode::ACCEPTED
+    );
+    let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
+    assert_eq!(captured["generation"], 2);
+    assert_eq!(captured["messages"][0]["channel"], "sms");
+    assert_eq!(captured["messages"][1]["channel"], "email");
+}
+
+#[tokio::test]
 async fn resend_accepts_the_full_send_payload() {
     let app = router(Config::default()).unwrap();
     let base = create_run(&app, &[200, 200]).await;

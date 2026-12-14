@@ -1,0 +1,35 @@
+{
+  "runs": [
+    {
+      "run_id": "welcome-email",
+      "sequence": [
+        {
+          "status_code": 429,
+          "duration_ms": 0,
+          "fixture": {
+            "body": "{\"name\":\"rate_limit_exceeded\",\"message\":\"Too many requests\"}",
+            "headers": { "retry-after": "1" }
+          }
+        },
+        {
+          "status_code": 200,
+          "duration_ms": 0,
+          "fault": { "type": "accept_then_drop" }
+        },
+        {
+          "status_code": 200,
+          "duration_ms": 0,
+          "fixture": { "body": "{\"id\":\"re_synthetic_1\"}" }
+        }
+      ]
+    },
+    {
+      "run_id": "payments-flaky",
+      "sequence": [
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 200, "duration_ms": 50 }
+      ]
+    }
+  ]
+}

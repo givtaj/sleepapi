@@ -17,13 +17,22 @@ use tracing_subscriber::EnvFilter;
 const USAGE: &str = "Usage: sleepapi [healthcheck]
 
 With no argument, start the server. Configure it with SLEEPAPI_* environment
-variables. `healthcheck` asks the server configured by SLEEPAPI_ADDR for
-GET /health and exits 0 only if it answers 200.";
+variables; SLEEPAPI_RUNS_FILE names a JSON file of runs to create at startup.
+`healthcheck` asks the server configured by SLEEPAPI_ADDR for GET /health and
+exits 0 only if it answers 200.";
 
 /// `EX_USAGE` from sysexits.h. Exit code 2 already means a forced shutdown.
 const USAGE_ERROR: u8 = 64;
 
-fn main() -> Result<ExitCode, Box<dyn std::error::Error>> {
+fn main() -> ExitCode {
+    // Print startup errors as sentences, not as `Debug` structures.
+    run().unwrap_or_else(|error| {
+        eprintln!("sleepapi: {error}");
+        ExitCode::FAILURE
+    })
+}
+
+fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let arguments: Vec<_> = arguments.iter().map(|argument| argument.to_str()).collect();
     match arguments[..] {
@@ -155,7 +164,20 @@ fn serve(config: Config, shutdown_rx: oneshot::Receiver<()>) -> io::Result<()> {
     let runtime = Builder::new_multi_thread().enable_all().build()?;
     let result = runtime.block_on(async {
         let app = router(config.clone())?;
-        let listener = tokio::net::TcpListener::bind(config.bind_addr).await?;
+        let listener = tokio::net::TcpListener::bind(config.bind_addr)
+            .await
+            .map_err(|error| {
+                let hint = match error.kind() {
+                    io::ErrorKind::AddrInUse => {
+                        "; stop the other server or set SLEEPAPI_ADDR to a free port"
+                    }
+                    _ => "",
+                };
+                io::Error::new(
+                    error.kind(),
+                    format!("cannot listen on {}: {error}{hint}", config.bind_addr),
+                )
+            })?;
         tracing::info!(
             address = %listener.local_addr()?,
             max_duration_ms = config.max_duration_ms,
