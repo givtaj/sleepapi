@@ -10,7 +10,7 @@ RUN cargo build --release --locked --bin sleepapi
 FROM debian:bookworm-slim AS runtime
 LABEL org.opencontainers.image.title="SleepAPI"
 LABEL org.opencontainers.image.source="https://github.com/givtaj/sleepapi"
-LABEL org.opencontainers.image.description="Configurable HTTP latency and failure simulation API"
+LABEL org.opencontainers.image.description="Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs."
 LABEL org.opencontainers.image.licenses="MIT"
 COPY --from=build /build/target/release/sleepapi /usr/local/bin/sleepapi
 USER 65532:65532
