@@ -1,8 +1,25 @@
 # SleepAPI alpha readiness
 
-Current release: **`0.1.1-alpha.8` — published on 9 December 2026**, as a
+Current release: **`0.1.1-alpha.9` — published on 18 December 2026**, as a
 prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
 `@sleepapi/client` npm package, and source.
+
+## Alpha.9 release scope and verification
+
+Alpha.9 loads prepared runs from a file at startup (`SLEEPAPI_RUNS_FILE`),
+accepts `latest` as the generation on the Resend and Twilio routes, and prints
+startup errors as one line; see the [changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`e2a4e9d4f2f82618c4cc983dbed160579263d05e`](https://github.com/givtaj/sleepapi/commit/e2a4e9d4f2f82618c4cc983dbed160579263d05e).
+[Main CI run 50304952962](https://github.com/givtaj/sleepapi/actions/runs/50304952962)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/50311107161) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/50311107159) release
+workflows succeeded. A fresh clone of the tag passed the Docker build and smoke
+and both native lost-reply restart controls on macOS ARM64; the
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9)
+record the results.
 
 ## Alpha.8 release scope and verification
 
