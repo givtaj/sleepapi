@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1-alpha.9 — 2026-12-14
+## 0.1.1-alpha.9 — 2026-12-18
 
 Runs can be loaded from a file at startup, so repeated checks have fixed URLs.
 
