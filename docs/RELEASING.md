@@ -1,8 +1,8 @@
 # Releasing SleepAPI
 
-The current release is **`0.1.1-alpha.8` — published on 9 December 2026**;
-see its [scope](ALPHA_READINESS.md#alpha8-release-scope-and-verification) and
-[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8).
+The current release is **`0.1.1-alpha.9` — published on 18 December 2026**;
+see its [scope](ALPHA_READINESS.md#alpha9-release-scope-and-verification) and
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9).
 The last source-only prerelease, `0.1.1-alpha.6` (25 November 2026), combined
 the four fixes from PR #26 and the lost-final-reply change from PR #27; see its
 [release scope](ALPHA_READINESS.md#alpha6-release-scope-and-verification).

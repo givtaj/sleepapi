@@ -2,16 +2,12 @@
 # can use fixed URLs such as
 # http://sleepapi:3000/runs/payments-flaky/http/latest.
 #
-#   docker compose -f examples/prepared-runs/compose.yaml up --build
+#   docker compose -f examples/prepared-runs/compose.yaml up
 #
-# Runs files need a SleepAPI release after 0.1.1-alpha.8. Until one is
-# published, this file builds the image from the checkout. Once it is, replace
-# `build` and `image` with the published image, such as
-# ghcr.io/givtaj/sleepapi:<version>.
+# Runs files need SleepAPI 0.1.1-alpha.9 or later.
 services:
   sleepapi:
-    build: ../..
-    image: sleepapi:dev
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
     ports:
       - "127.0.0.1:3000:3000"
     environment:

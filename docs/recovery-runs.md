@@ -161,9 +161,8 @@ new runs compete for capacity. There is no independent background sweeper.
 
 ## Load runs from a file at startup
 
-Current source only: the published `0.1.1-alpha.8` image ignores
-`SLEEPAPI_RUNS_FILE`. A server that supports it reports `runs_file: true` in
-[`/metadata`](server-metadata.md).
+Runs files work from alpha.9 on. A server that supports them reports
+`runs_file: true` in [`/metadata`](server-metadata.md).
 
 For checks you repeat often, list the runs in a JSON file and set
 `SLEEPAPI_RUNS_FILE` to its path. SleepAPI creates them at startup, before it
@@ -220,14 +219,11 @@ container. The container can stay read-only:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 --read-only \
   -v "$PWD/runs.json:/etc/sleepapi/runs.json:ro" \
   -e SLEEPAPI_RUNS_FILE=/etc/sleepapi/runs.json \
-  sleepapi:dev
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
-`sleepapi:dev` is an image built from this checkout, as described in
-[Build the current source](../README.md#build-the-current-source). Use a
-published image once a release after alpha.8 includes runs files. The image
-runs as user 65532, so the file must be readable by all users (`chmod 644`). If
-the host path does not exist, Docker creates an empty directory there and
+The image runs as user 65532, so the file must be readable by all users
+(`chmod 644`). If the host path does not exist, Docker creates an empty directory there and
 startup reports `Is a directory`. For Docker Compose, see the
 [prepared-runs example](../examples/prepared-runs/compose.yaml) and
 [Load prepared runs at startup](../README.md#load-prepared-runs-at-startup).

@@ -56,7 +56,7 @@ You need Docker in Linux-container mode, plus `curl` and `jq` in a POSIX shell
 ### 1. Start SleepAPI
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
 Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
@@ -217,7 +217,7 @@ not needed on the host. Docker runs the API locally; it does not connect to a
 hosted SleepAPI service.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
 The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
@@ -233,7 +233,7 @@ Pass the [configuration](#configuration) variables with `-e`:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
 The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
@@ -266,7 +266,7 @@ services reach it by service name, at `http://sleepapi:3000`:
 ```yaml
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
     ports:
       - "127.0.0.1:3000:3000"
     stop_grace_period: 7s
@@ -301,14 +301,13 @@ services can use fixed URLs. Each entry is a `POST /runs` body plus a `run_id`:
 }
 ```
 
-This needs a release after alpha.8; the published `0.1.1-alpha.8` image
-ignores the variable. Until then, [build the image](#build-the-current-source)
-as `sleepapi:dev`. Mount the file read-only next to the service that uses it:
+Runs files work from alpha.9 on. Mount the file read-only next to the service
+that uses it:
 
 ```yaml
 services:
   sleepapi:
-    image: sleepapi:dev
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -351,7 +350,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       sleepapi:
-        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
         ports:
           - 3000:3000
     steps:
@@ -539,8 +538,8 @@ exhausting the shared capacity returns HTTP `429`, `Retry-After: 1`, and:
 | `POST /runs/{run_id}/attempts` | Consume the next sequence step using the current generation |
 | any method on `/runs/{run_id}/http/{generation}` and paths below it | Base URL for an unmodified client: each request takes the next step; `generation` is a number or `latest` (since alpha.7) |
 | `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (since alpha.7) |
-| `POST /runs/{run_id}/providers/{generation}/resend/emails` | Resend-shaped send for the official SDK; captured like an email (since alpha.7). `generation` can also be `latest` after alpha.8 |
-| `POST /runs/{run_id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json` | Twilio-shaped send for the official SDK; captured like an SMS (since alpha.7). `generation` can also be `latest` after alpha.8 |
+| `POST /runs/{run_id}/providers/{generation}/resend/emails` | Resend-shaped send for the official SDK; captured like an email (since alpha.7). `generation` can also be `latest` since alpha.9 |
+| `POST /runs/{run_id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json` | Twilio-shaped send for the official SDK; captured like an SMS (since alpha.7). `generation` can also be `latest` since alpha.9 |
 | `GET /runs/{run_id}/messages` | Inspect messages among the 32 most recent admissions |
 | `GET /runs/{run_id}/receipts` | Inspect the newest bounded attempt receipts |
 | `POST /runs/{run_id}/reset` | Advance generation, restart the sequence and clear receipts |
@@ -592,7 +591,7 @@ Allow your frontend's exact origin to enable cross-origin JSON requests:
 ```sh
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
 From a source checkout, the equivalent is
@@ -628,7 +627,7 @@ credentials are not enabled. CORS controls browser access; it is not authenticat
 | `SLEEPAPI_MAX_IN_FLIGHT` | `64` | Shared active-wait limit; `1`–`1024` |
 | `SLEEPAPI_SHUTDOWN_GRACE_MS` | `5000` | Time to drain after first Ctrl-C/SIGTERM; `1`–`60000` |
 | `SLEEPAPI_CORS_ORIGINS` | Empty | Comma-separated exact frontend origins; empty disables CORS |
-| `SLEEPAPI_RUNS_FILE` | Unset | JSON file of runs to create at startup; see [Load prepared runs at startup](#load-prepared-runs-at-startup) (after alpha.8) |
+| `SLEEPAPI_RUNS_FILE` | Unset | JSON file of runs to create at startup; see [Load prepared runs at startup](#load-prepared-runs-at-startup) (since alpha.9) |
 | `RUST_LOG` | `sleepapi=info` | Tracing filter |
 
 With Docker, pass each variable with `-e` and choose the host port with `-p`:
@@ -637,7 +636,7 @@ With Docker, pass each variable with `-e` and choose the host port with `-p`:
 docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
   -e SLEEPAPI_MAX_DURATION_MS=60000 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.8
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
 From a source checkout:
@@ -742,9 +741,10 @@ and server startup/shutdown (`src/main.rs`).
 ## Project status
 
 The latest release is
-[v0.1.1-alpha.8](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8),
+[v0.1.1-alpha.9](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9),
 published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
-It adds the image health check to alpha.7, the first release with the
+It adds runs loaded from a file at startup and `latest` on the provider routes.
+Alpha.8 added the image health check, and alpha.7 was the first release with the
 email/SMS routes and the Resend and Twilio adapters used in the quickstart.
 Release dates, verified commits and CI records are in the [changelog](CHANGELOG.md).
 
