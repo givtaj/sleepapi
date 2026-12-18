@@ -3,7 +3,7 @@
 The current release is **`0.1.1-alpha.8` — published on 9 December 2026**;
 see its [scope](ALPHA_READINESS.md#alpha8-release-scope-and-verification) and
 [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.8).
-The previous source prerelease, `0.1.1-alpha.6` (25 November 2026), combined
+The last source-only prerelease, `0.1.1-alpha.6` (25 November 2026), combined
 the four fixes from PR #26 and the lost-final-reply change from PR #27; see its
 [release scope](ALPHA_READINESS.md#alpha6-release-scope-and-verification).
 Its [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6)
@@ -13,10 +13,11 @@ release/source-access verification.
 Releases publish a GHCR image and the npm client; see
 [distribution scope](#distribution-scope).
 
-The README quickstart now builds the verified alpha.6 tag. The immutable tagged
-docs retain the preparation-time candidate wording and alpha.5 pin; this later
-completion record on main does not move that tag. The earlier
-[alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
+The README quickstart pins the image of the latest published release; step 5
+of the [release sequence](#release-sequence) moves the pin after each release.
+The immutable alpha.6 tag's docs retain the preparation-time candidate wording
+and alpha.5 pin; this later completion record on main does not move that tag.
+The earlier [alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
 remains available unchanged; its source does not include `/metadata`.
 
 ## Distribution scope
@@ -51,11 +52,10 @@ Do these once, before the first release that uses the workflows.
 
 - **GHCR:** the `givtaj/sleepapi` package is already public from alpha.4. The
   workflow fails before publishing a version if staging images are not
-  anonymously readable. The first image is planned for alpha.7, because the
-  README quickstart uses email routes that alpha.6 lacks. Switch the quickstart
-  to `docker run ghcr.io/givtaj/sleepapi:<version>` only after that image is
-  published. To publish an existing release later, dispatch `Container images`
-  from main with its tag.
+  anonymously readable. Releases have published an image since alpha.7.
+  Alpha.5 and alpha.6 have none, and they lack the email routes the README
+  quickstart uses. To publish an existing release later, dispatch
+  `Container images` from main with its tag.
 - **npm:** create the `sleepapi` npm organization so the `@sleepapi` scope
   exists. npm cannot configure a trusted publisher for a package that does not
   exist yet, so publish the first client version by hand from a release checkout
@@ -173,7 +173,7 @@ Use this checklist for each release and include the final results in its notes:
 1. **Prepare and review one candidate.** Choose a new, unused version and match
    `Cargo.toml` and the root package in `Cargo.lock`. Keep its changelog entry
    marked unreleased until publication is scheduled. Update candidate scope and
-   readiness, while retaining the currently published source tag in the quickstart.
+   readiness, while retaining the currently published release in the quickstart.
    Open a PR and require review plus passing CI on its exact head. This is the
    stopping point for candidate preparation; it does not merge or publish.
 
@@ -319,7 +319,7 @@ GitHub prerelease notes and fill every field from actual results:
 - Fresh tagged native install, binary SHA-256, both lost-reply restart controls and owned-resource cleanup: pending for tags shipping `accept_then_drop`.
 - Signed-out release and source-archive verification: pending.
 - Metadata-enabled smoke and capability-client results on the locally built image: pending.
-- Distribution: source plus Dockerfile; Windows remains unverified.
+- Distribution: source plus Dockerfile, the GHCR image and the `@sleepapi/client` npm package; Windows remains unverified.
 
 A green PR run makes the candidate reviewable. After merging, require a green
 `main` run for the resulting commit before tagging. Any subsequent source,
