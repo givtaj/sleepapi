@@ -1,11 +1,15 @@
-import { connect, type Email, type SleepApi } from "@sleepapi/client";
+import { connect, type AttachedSender, type Email, type RunHandle, type SleepApi } from "@sleepapi/client";
 
 async function exerciseTypes(client: SleepApi, message: Email): Promise<string> {
   return client.withRun({
     email: [{ status: 202, body: { id: "email_123" } }],
     sms: [{ status: 202, fault: "accept_then_drop" }],
   }, async run => {
-    const response: Response = await run.sendEmail(message, { signal: new AbortController().signal });
+    const handle: RunHandle = run.handle("email");
+    const sender: AttachedSender = client.attachRun(handle);
+    const response: Response = await sender.sendEmail(message, { signal: new AbortController().signal });
+    // @ts-expect-error The owner inspects captured attempts.
+    await sender.emailAttempts();
     const { subject } = (await run.emailAttempts())[0].message;
     await run.sendSms({ to: "+12025550123", text: subject });
     const accepted: boolean | undefined = (await run.smsReceipts())[0].provider_accepted;

@@ -6,6 +6,9 @@
   first-run and replay responses and the verified receipt and deleted-run counts
   instead of the JSON report. The default output and `--output` are unchanged.
   See [Retry-client acceptance example](docs/client-acceptance.md).
+- Attach a separate JS/TS or Rust worker to a test-owned messaging run using its
+  run ID and generation.
+  See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
 
 ## 0.1.1-alpha.9 — 2026-12-18
 
