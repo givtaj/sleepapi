@@ -5,6 +5,12 @@ the alpha.4 HTTP API. It uses Python's standard library to exercise finite retry
 flows and writes a JSON result with client observations and separate server
 receipts. Use Python 3.9 or newer. No Python packages are required.
 
+Add `--summary` to print a short account in place of the JSON: each case with
+the responses the client observed for the first run and the replay, then how
+many server receipts were verified and how many runs were deleted. Without the
+flag, the script prints the full JSON report as before. `--output` still saves
+the JSON report to a new file with either output.
+
 ## Run against the pinned release
 
 The example is a post-alpha.4 addition: keep it in your current checkout and

@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- The retry-client example takes `--summary`, which prints each case's observed
+  first-run and replay responses and the verified receipt and deleted-run counts
+  instead of the JSON report. The default output and `--output` are unchanged.
+  See [Retry-client acceptance example](docs/client-acceptance.md).
+
 ## 0.1.1-alpha.9 — 2026-12-18
 
 Runs can be loaded from a file at startup, so repeated checks have fixed URLs.
