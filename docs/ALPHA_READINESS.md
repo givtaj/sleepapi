@@ -344,7 +344,7 @@ capacity remain unverified.
 
 ## Current next step
 
-Alpha.7 is published. Use the README quickstart with the prebuilt image and
+Alpha.10 is published. Use the README quickstart with the prebuilt image and
 collect feedback from notification-worker tests within the documented platform
 limits. Future source changes need a new version and the gates in
 [Releasing](RELEASING.md#release-sequence).

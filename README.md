@@ -743,11 +743,14 @@ and server startup/shutdown (`src/main.rs`).
 The latest release is
 [v0.1.1-alpha.10](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10),
 published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
-It lets a separate worker join a test's messaging run.
+It lets a separate worker join a test's messaging run and adds `--summary` to
+the retry-client example. It also changes three things for existing
+`@sleepapi/client` users; see the [changelog](CHANGELOG.md).
 Alpha.9 added runs loaded from a file at startup and `latest` on the provider
 routes, alpha.8 the image health check, and alpha.7 was the first release with the
 email/SMS routes and the Resend and Twilio adapters used in the quickstart.
-Release dates, verified commits and CI records are in the [changelog](CHANGELOG.md).
+Release dates are in the changelog. Each release's verified commit and CI run
+are in its [release notes](https://github.com/givtaj/sleepapi/releases).
 
 Current focus is the notification-worker use case above. These parts are frozen:
 they keep working and stay tested, but get no new features for now.
