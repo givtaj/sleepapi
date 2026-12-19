@@ -25,6 +25,15 @@ async function checkControlResponse(response, operation) {
   return response;
 }
 
+function runCoordinates(handle) {
+  const { run_id: id, generation } = handle ?? {};
+  if (typeof id !== "string" || !id || id === "." || id === ".." || /[\t\r\n]/.test(id) ||
+      !Number.isSafeInteger(generation) || generation < 1) {
+    throw new TypeError("SleepAPI: invalid run coordinates");
+  }
+  return { path: `/runs/${encodeURIComponent(id)}`, id, generation };
+}
+
 /** Connect to the SleepAPI instance used by a test or local application. */
 export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
   const url = new URL(baseUrl);
@@ -43,6 +52,22 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
     redirect: "manual",
   });
 
+  function sender(channelRun) {
+    async function send(channel, message, options) {
+      const { path, generation } = channelRun(channel);
+      return request(`${path}/${channel}`, "POST", { generation, message }, options?.signal);
+    }
+    return {
+      sendEmail: (message, options) => send("email", message, options),
+      sendSms: (message, options) => send("sms", message, options),
+    };
+  }
+
+  function attachRun(handle) {
+    const run = runCoordinates(handle);
+    return sender(() => run);
+  }
+
   async function withRun(config, callback) {
     const runs = new Map();
     let active = true;
@@ -50,10 +75,6 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
       if (!active) throw new Error("This SleepAPI test run has closed");
       if (!runs.has(channel)) throw new Error(`Configure a ${channel} sequence first`);
       return runs.get(channel);
-    }
-    async function send(channel, message, options) {
-      const { path, generation } = channelRun(channel);
-      return request(`${path}/${channel}`, "POST", { generation, message }, options?.signal);
     }
     async function snapshot(channel, collection) {
       const { path, id, generation } = channelRun(channel);
@@ -63,6 +84,7 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
       if (data.run_id !== id || data.generation !== generation || !Array.isArray(data[collection])) {
         throw new Error(`Unexpected SleepAPI ${collection} snapshot for ${id} generation ${generation}`);
       }
+      if (collection === "messages") return data.messages.filter(attempt => attempt.channel === channel);
       return data[collection];
     }
     let result;
@@ -75,17 +97,15 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
           ttl_ms: config.ttlMs,
         });
         await checkControlResponse(response, `Create ${channel} run`);
-        const { run_id: id, generation } = await response.json();
-        if (typeof id !== "string" || !id || id === "." || id === ".." ||
-            !Number.isSafeInteger(generation) || generation < 1) {
-          throw new Error("SleepAPI returned invalid run coordinates");
-        }
-        runs.set(channel, { path: `/runs/${encodeURIComponent(id)}`, id, generation });
+        runs.set(channel, runCoordinates(await response.json()));
       }
       if (!runs.size) throw new Error("Configure an email or SMS sequence");
       result = await callback({
-        sendEmail: (message, options) => send("email", message, options),
-        sendSms: (message, options) => send("sms", message, options),
+        ...sender(channelRun),
+        handle(channel) {
+          const { id, generation } = channelRun(channel);
+          return { run_id: id, generation };
+        },
         emailAttempts: () => snapshot("email", "messages"),
         smsAttempts: () => snapshot("sms", "messages"),
         emailReceipts: () => snapshot("email", "receipts"),
@@ -115,5 +135,5 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
     if (errors.length > 1) throw new AggregateError(errors, "SleepAPI run or cleanup failed");
     return result;
   }
-  return { withRun };
+  return { withRun, attachRun };
 }

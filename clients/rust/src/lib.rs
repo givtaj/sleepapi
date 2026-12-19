@@ -69,11 +69,23 @@ impl SleepApi {
             .json(&Create { sequence })
             .send()
             .await?;
-        let handle: Handle = expect(response, StatusCode::CREATED)?.json().await?;
-        if matches!(handle.run_id.as_str(), "" | "." | "..") || handle.generation == 0 {
+        let handle = expect(response, StatusCode::CREATED)?.json().await?;
+        Ok(Run {
+            sender: self.attach_run(handle)?,
+        })
+    }
+
+    /// Attaches a sender to an existing run without contacting the server.
+    /// Each submission carries the supplied generation. The creating process owns cleanup.
+    pub fn attach_run(&self, handle: RunHandle) -> Result<AttachedRun, Error> {
+        // The URL parser strips tabs and line breaks even inside a single path segment.
+        if matches!(handle.run_id.as_str(), "" | "." | "..")
+            || handle.run_id.contains(['\t', '\r', '\n'])
+            || handle.generation == 0
+        {
             return Err(Error::InvalidRun);
         }
-        Ok(Run {
+        Ok(AttachedRun {
             api: self.clone(),
             handle,
         })
@@ -88,16 +100,23 @@ fn expect(response: Response, expected: StatusCode) -> Result<Response, Error> {
     }
 }
 
-#[derive(Debug, Deserialize)]
-struct Handle {
-    run_id: String,
-    generation: u64,
+/// Run coordinates that can be serialized and passed to another process.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq, Serialize)]
+pub struct RunHandle {
+    pub run_id: String,
+    pub generation: u64,
+}
+
+/// A sender for one run and generation.
+#[derive(Debug)]
+pub struct AttachedRun {
+    api: SleepApi,
+    handle: RunHandle,
 }
 
 #[derive(Debug)]
 pub struct Run {
-    api: SleepApi,
-    handle: Handle,
+    sender: AttachedRun,
 }
 
 #[derive(Debug, Deserialize)]
@@ -108,19 +127,12 @@ pub struct Receipt {
     pub provider_accepted: Option<bool>,
 }
 
-impl Run {
-    pub fn id(&self) -> &str {
-        &self.handle.run_id
-    }
-
-    pub fn generation(&self) -> u64 {
-        self.handle.generation
-    }
-
+impl AttachedRun {
     fn request(&self, method: Method, operation: &str) -> reqwest::RequestBuilder {
-        self.api
-            .client
-            .request(method, self.api.url(&["runs", self.id(), operation]))
+        self.api.client.request(
+            method,
+            self.api.url(&["runs", &self.handle.run_id, operation]),
+        )
     }
 
     async fn send(&self, channel: &str, message: &impl Serialize) -> Result<Response, Error> {
@@ -132,7 +144,7 @@ impl Run {
         Ok(self
             .request(Method::POST, channel)
             .json(&Send {
-                generation: self.generation(),
+                generation: self.handle.generation,
                 message,
             })
             .send()
@@ -148,15 +160,43 @@ impl Run {
     pub async fn send_sms(&self, sms: &Sms) -> Result<Response, Error> {
         self.send("sms", sms).await
     }
+}
+
+impl Run {
+    /// Returns coordinates to give to a worker using the same SleepAPI service.
+    pub fn handle(&self) -> RunHandle {
+        self.sender.handle.clone()
+    }
+
+    pub fn id(&self) -> &str {
+        &self.sender.handle.run_id
+    }
+
+    pub fn generation(&self) -> u64 {
+        self.sender.handle.generation
+    }
+
+    /// Borrows a send-only view for a worker running in this process.
+    pub fn sender(&self) -> &AttachedRun {
+        &self.sender
+    }
+
+    pub async fn send_email(&self, email: &Email) -> Result<Response, Error> {
+        self.sender.send_email(email).await
+    }
+
+    pub async fn send_sms(&self, sms: &Sms) -> Result<Response, Error> {
+        self.sender.send_sms(sms).await
+    }
 
     pub async fn attempts(&self) -> Result<Vec<Attempt>, Error> {
         #[derive(Deserialize)]
         struct Snapshot {
             #[serde(flatten)]
-            handle: Handle,
+            handle: RunHandle,
             messages: Vec<Attempt>,
         }
-        let response = self.request(Method::GET, "messages").send().await?;
+        let response = self.sender.request(Method::GET, "messages").send().await?;
         let snapshot: Snapshot = expect(response, StatusCode::OK)?.json().await?;
         self.check_snapshot(snapshot.handle)?;
         Ok(snapshot.messages)
@@ -166,16 +206,16 @@ impl Run {
         #[derive(Deserialize)]
         struct Snapshot {
             #[serde(flatten)]
-            handle: Handle,
+            handle: RunHandle,
             receipts: Vec<Receipt>,
         }
-        let response = self.request(Method::GET, "receipts").send().await?;
+        let response = self.sender.request(Method::GET, "receipts").send().await?;
         let snapshot: Snapshot = expect(response, StatusCode::OK)?.json().await?;
         self.check_snapshot(snapshot.handle)?;
         Ok(snapshot.receipts)
     }
 
-    fn check_snapshot(&self, handle: Handle) -> Result<(), Error> {
+    fn check_snapshot(&self, handle: RunHandle) -> Result<(), Error> {
         if handle.run_id != self.id() {
             return Err(Error::InvalidRun);
         }
@@ -189,10 +229,10 @@ impl Run {
 
     /// Deletes the entire run. The controller that created it owns cleanup.
     pub async fn delete(&self) -> Result<(), Error> {
-        let response = self
-            .api
+        let api = &self.sender.api;
+        let response = api
             .client
-            .delete(self.api.url(&["runs", self.id()]))
+            .delete(api.url(&["runs", self.id()]))
             .send()
             .await?;
         if response.status() != StatusCode::NOT_FOUND {
@@ -213,26 +253,46 @@ mod tests {
             api.url(&["runs", "test/1", "sms"]).path(),
             "/simulation/runs/test%2F1/sms"
         );
+        let coordinates = serde_json::json!({"run_id":"test/1","generation":1});
         let run = Run {
-            api,
-            handle: Handle {
-                run_id: "test/1".into(),
-                generation: 1,
-            },
+            sender: api
+                .attach_run(serde_json::from_value(coordinates.clone()).unwrap())
+                .unwrap(),
         };
+        assert_eq!(serde_json::to_value(run.handle()).unwrap(), coordinates);
         assert!(matches!(
-            run.check_snapshot(Handle {
+            run.check_snapshot(RunHandle {
                 run_id: "other".into(),
                 generation: 1
             }),
             Err(Error::InvalidRun)
         ));
         assert!(matches!(
-            run.check_snapshot(Handle {
+            run.check_snapshot(RunHandle {
                 run_id: "test/1".into(),
                 generation: 2
             }),
             Err(Error::StaleGeneration { .. })
         ));
+    }
+
+    #[test]
+    fn attaching_rejects_invalid_coordinates_locally() {
+        let api = SleepApi::connect("http://127.0.0.1:1").unwrap();
+        for (id, generation) in [
+            ("", 1),
+            (".", 1),
+            ("..", 1),
+            ("run\t1", 1),
+            ("\r..", 1),
+            (".\n.", 1),
+            ("run-1", 0),
+        ] {
+            let handle = RunHandle {
+                run_id: id.into(),
+                generation,
+            };
+            assert!(matches!(api.attach_run(handle), Err(Error::InvalidRun)));
+        }
     }
 }
