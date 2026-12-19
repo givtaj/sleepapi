@@ -11,6 +11,13 @@ A separate worker can join a test's messaging run, and the retry-client example 
 - Attach a separate JS/TS or Rust worker to a test-owned messaging run using its
   run ID and generation.
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
+- In `@sleepapi/client`, `emailAttempts()` and `smsAttempts()` now return only
+  their own channel's messages.
+- In `@sleepapi/client`, invalid run coordinates now throw
+  `TypeError("SleepAPI: invalid run coordinates")` instead of an `Error` with
+  other wording, and run IDs containing tabs or line breaks are rejected.
+- In the TypeScript types, `SleepApi` gains `attachRun()` and `MessagingRun`
+  gains `handle()`. A hand-written object typed as either must add them.
 
 ## 0.1.1-alpha.9 — 2026-12-18
 
