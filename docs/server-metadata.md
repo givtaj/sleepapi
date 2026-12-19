@@ -6,8 +6,9 @@ consuming simulation capacity, creating a run, or changing existing runs.
 
 This endpoint and its example client were added in `0.1.1-alpha.5`; the
 earlier `v0.1.1-alpha.4` source tag does not contain `/metadata`. Every
-published image, from alpha.7 on, includes it. Release dates and verification
-records are in the [changelog](../CHANGELOG.md). Use explicit capability
+published image, from alpha.7 on, includes it. Release dates are in the
+[changelog](../CHANGELOG.md), and verification records are in each release's
+[notes](https://github.com/givtaj/sleepapi/releases). Use explicit capability
 discovery rather than inferring support from a version string, and verify
 artifact provenance separately.
 
@@ -16,7 +17,7 @@ artifact provenance separately.
 Start the server in one terminal, from the published image or a checkout:
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 # or, from a checkout: cargo run --locked
 ```
 
