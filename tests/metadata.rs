@@ -46,6 +46,7 @@ async fn metadata_is_bounded_and_exposes_only_the_declared_schema() {
         max_duration_ms: 3_600_000,
         max_in_flight: 1024,
         shutdown_grace_ms: 60_000,
+        runs_file: None,
     })
     .unwrap();
     let response = app.oneshot(get("/metadata")).await.unwrap();
@@ -65,9 +66,9 @@ async fn metadata_is_bounded_and_exposes_only_the_declared_schema() {
             "software": {"name": "sleepapi", "version": env!("CARGO_PKG_VERSION")},
             "capabilities": {
                 "delays": true, "status_codes": true, "recovery_runs": true,
-                "run_reset": true, "run_receipts": true, "run_messages": true, "response_fixtures": true,
+                "run_reset": true, "run_receipts": true, "run_messages": true, "run_base_url": true, "response_fixtures": true,
                 "connection_drop": false, "truncated_response": false, "accept_then_drop": false,
-                "persistent_runs": false,
+                "runs_file": true, "persistent_runs": false,
             },
             "protocols": {"transport_faults": ["HTTP/1.1"]},
             "wait_methods": ["tokio_sleep", "tokio_spawn", "thread_sleep", "thread_park"],

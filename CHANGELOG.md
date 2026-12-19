@@ -2,9 +2,64 @@
 
 ## Unreleased
 
+- The retry-client example takes `--summary`, which prints each case's observed
+  first-run and replay responses and the verified receipt and deleted-run counts
+  instead of the JSON report. The default output and `--output` are unchanged.
+  See [Retry-client acceptance example](docs/client-acceptance.md).
+- Attach a separate JS/TS or Rust worker to a test-owned messaging run using its
+  run ID and generation.
+  See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
+
+## 0.1.1-alpha.9 — 2026-12-18
+
+Runs can be loaded from a file at startup, so repeated checks have fixed URLs.
+
+- Load prepared runs from a JSON file at startup. Set `SLEEPAPI_RUNS_FILE` to
+  the file's path; each entry is a `POST /runs` body plus a `run_id` of your
+  choice, so tests and Compose services can use fixed URLs. The runs last until
+  deleted or SleepAPI stops unless an entry sets `ttl_ms`, and a restart creates
+  them again from the file. The file can be mounted read-only into a read-only
+  container. Any problem in it stops startup with a message naming the entry and
+  step. `/metadata` reports the new `runs_file` capability. See
+  [Load runs from a file at startup](docs/recovery-runs.md#load-runs-from-a-file-at-startup)
+  and the [Compose example](examples/prepared-runs/compose.yaml).
+- The Resend and Twilio provider routes accept `latest` as the generation, like
+  `/runs/{run_id}/http/latest`, so an SDK base URL keeps working after a reset.
+- Startup errors print as one `sleepapi: ...` line instead of a Rust debug
+  structure, and a port already in use names the address.
+
+## 0.1.1-alpha.8 — 2026-12-09
+
+The image now reports its own health and rejects unknown arguments.
+
+- The image has a Docker health check, so `docker ps` reports `healthy`, Compose
+  `depends_on: condition: service_healthy` works, and GitHub Actions service
+  containers wait until the server answers. It runs the new `sleepapi healthcheck`
+  command, which requests `/health` from the configured address.
+- `sleepapi --help` prints usage, and unknown arguments now exit with status 64
+  instead of being ignored.
+- Add a `compose.yaml` and document Docker Compose and GitHub Actions use.
+- Add the `sleepapi` Rust crate in `crates/sleepapi` for simulating email, SMS
+  and other outbound requests in tests. It is published on crates.io as
+  [`sleepapi`](https://crates.io/crates/sleepapi).
+
+## 0.1.1-alpha.7 — 2026-12-07
+
+The first release with a prebuilt image: `docker run ghcr.io/givtaj/sleepapi:0.1.1-alpha.7`
+for Linux AMD64 and ARM64, and the `@sleepapi/client` npm package.
+
+- Point an unmodified HTTP client at a run. Every request below
+  `/runs/{run_id}/http/{generation}` takes the next step, whatever its method,
+  path, query or body, so the client no longer has to send a `generation` field.
+  Use `latest` as the generation to keep one base URL across resets.
+- Accept the real Resend and Twilio send payloads. Resend sends can use `html`,
+  several recipients, `cc`, `bcc` and `reply_to`; other fields such as headers,
+  attachments and tags are ignored instead of rejected. Twilio sends can use
+  `MessagingServiceSid`, `MediaUrl` and `ContentSid`, and other parameters are
+  ignored. Provider routes accept bodies up to 256 KiB.
 - Submit email and SMS messages to a recovery run, inspect captured content, and test worker retries and lost acknowledgements. The native server also accepts plain-text sends from the Resend and Twilio clients.
 - Use SleepAPI from JavaScript, TypeScript or Rust over HTTP. Rust apps can embed the messaging library directly, and browser or Node tests can load its WebAssembly build. A WASI HTTP component serves the complete-response messaging subset. [Messaging guide](docs/messaging.md)
-- Attach a separate JS/TS or Rust worker to a test-owned messaging run using its run ID and generation. [Worker integration example](docs/messaging.md#give-a-separate-worker-an-existing-run)
+- Releases publish a multi-architecture image at `ghcr.io/givtaj/sleepapi`, with `latest` following the newest release, and publish `@sleepapi/client` to npm with provenance.
 
 ## 0.1.1-alpha.6 — 2026-11-25
 
@@ -12,7 +67,7 @@ Published as a [GitHub source prerelease](https://github.com/givtaj/sleepapi/rel
 on **25 November 2026 (Europe/Madrid)** at commit
 `0085226a91eb5f5a989de7377bb0e3e35a21d439`.
 [All four exact-commit CI jobs](https://github.com/givtaj/sleepapi/actions/runs/45592959784)
-and [fresh tagged-source installation and public-access checks](docs/release-evidence/2026-11-25-alpha6/README.md)
+and [fresh tagged-source installation and public-access checks](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md)
 passed, including both native installed lost-reply restart controls.
 Distribution remains source plus a Dockerfile; no Docker images or executable
 assets were published. The quickstart now uses alpha.6. The immutable tag retains
@@ -50,11 +105,11 @@ Published as a [GitHub source prerelease](https://github.com/givtaj/sleepapi/rel
 on **17 November 2026 (Europe/Madrid)** at commit
 `f10bd4c9551f4617f68e9ba7aa08385e178dff6a`.
 [All four main CI jobs](https://github.com/givtaj/sleepapi/actions/runs/44051798111)
-and [fresh tagged-source installation and public-access checks](docs/release-evidence/2026-11-17-alpha5/README.md)
+and [fresh tagged-source installation and public-access checks](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-17-alpha5/README.md)
 passed. The public quickstart then used alpha.5 locally from its immutable
 source tag. No Docker images were published; registry publication remains disabled.
 
-The earlier [10 November candidate verification](docs/release-evidence/2026-11-10-alpha5/README.md)
+The earlier [10 November candidate verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-10-alpha5/README.md)
 remains historical evidence for its recorded commit.
 
 ### Added

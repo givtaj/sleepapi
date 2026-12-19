@@ -4,36 +4,23 @@
 starting a test. It returns `200` JSON with `Cache-Control: no-store`, without
 consuming simulation capacity, creating a run, or changing existing runs.
 
-This endpoint and its example client were introduced in the **published
-`0.1.1-alpha.5` source prerelease**, released on **17 November 2026 (Europe/Madrid)**.
-Use the [source-build quickstart](../README.md#quickstart-two-failures-then-success)
-to run it locally. The earlier `v0.1.1-alpha.4` source tag does not contain
-`/metadata`. Distribution is source plus a Dockerfile for local builds; registry
-images are not published.
-The historical [fresh tagged-source verification](release-evidence/2026-11-17-alpha5/README.md)
-includes metadata and capability-client checks, alongside signed-out source and
-release access for alpha.5.
+This endpoint and its example client were added in `0.1.1-alpha.5`; the
+earlier `v0.1.1-alpha.4` source tag does not contain `/metadata`. Every
+published image, from alpha.7 on, includes it. Release dates and verification
+records are in the [changelog](../CHANGELOG.md). Use explicit capability
+discovery rather than inferring support from a version string, and verify
+artifact provenance separately.
 
-The current source prerelease is **`0.1.1-alpha.6`, published on
-25 November 2026 (Europe/Madrid)**. It adds the
-`accept_then_drop` capability and strengthens the example client's validation
-of required protocols, wait methods, scenarios, and limits. Missing or malformed
-declarations produce `unknown`. [Exact-commit CI and fresh tagged-source
-verification](release-evidence/2026-11-25-alpha6/README.md) passed, including
-metadata, both installed lost-reply controls, and anonymous release/archive
-access. The quickstart now uses the verified alpha.6 tag.
-Use explicit capability discovery rather than inferring support from a version
-string, and verify artifact provenance separately.
+## Try it
 
-## Try the current source
-
-From a checkout containing this guide, start the server in one terminal:
+Start the server in one terminal, from the published image or a checkout:
 
 ```sh
-cargo run --locked
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+# or, from a checkout: cargo run --locked
 ```
 
-From a second terminal in the same checkout:
+From a second terminal in a checkout containing this guide:
 
 ```sh
 curl --http1.1 -i http://127.0.0.1:3000/metadata
@@ -44,7 +31,8 @@ python3 examples/check-capability.py \
 The Python example requires Python 3.9 or newer and uses only its standard
 library. It reads metadata from an existing loopback server without following
 redirects. It does not start or stop the server, create or reset runs, send
-simulation requests, or inject faults. Stop the server with Ctrl-C when finished.
+simulation requests, or inject faults. Stop the server with Ctrl-C when finished,
+or with `docker stop --timeout 7 sleepapi` for the container.
 
 The example prints a JSON result with one of these `status` values:
 
@@ -100,11 +88,13 @@ that does not understand the schema must treat capability support as unknown.
 | `run_reset` | `true`; generation-guarded reset/replay |
 | `run_receipts` | `true`; bounded per-run diagnostic receipts |
 | `run_messages` | Current source supports run-scoped email and SMS submission and inspection. Earlier builds omit this capability. |
+| `run_base_url` | Current source serves `/runs/{run_id}/http/{generation}/…` so an unmodified client can use a run as its base URL. Earlier builds omit this capability. |
 | `response_fixtures` | `true`; exact UTF-8 fixture bodies within the fixture limits |
 | `connection_drop` | `true` only when this metadata request uses HTTP/1.1 through the instrumented `FaultListener` |
 | `accept_then_drop` | Available since alpha.6 and `true` only through the same HTTP/1.1 listener. Records simulated acceptance before dropping the final response. |
 | `truncated_response` | `true` only when this metadata request uses HTTP/1.1 through the instrumented `FaultListener` |
-| `persistent_runs` | `false`; runs and receipts are process-local and lost on restart |
+| `runs_file` | Current source creates the runs in `SLEEPAPI_RUNS_FILE` at startup; see [Load runs from a file at startup](recovery-runs.md#load-runs-from-a-file-at-startup). Earlier builds omit this capability. It says the server supports the setting, not that a file was loaded |
+| `persistent_runs` | `false`; runs and receipts are process-local and lost on restart. A runs file recreates its runs at each start without saving their state |
 
 Transport-fault capability values describe the path used by the metadata
 request. A bare embedded router without the instrumented listener reports

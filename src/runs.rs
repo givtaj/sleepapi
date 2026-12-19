@@ -2,6 +2,9 @@
 //! no lock is held while waiting or serializing an HTTP response.
 use std::{
     collections::{HashMap, VecDeque},
+    fs::File,
+    io::{self, Read},
+    path::Path as FilePath,
     sync::{Arc, Mutex, MutexGuard},
     time::Duration,
 };
@@ -31,8 +34,12 @@ const MAX_RUNS: usize = 64;
 const MAX_SEQUENCE_STEPS: usize = 64;
 const MAX_ATTEMPTS_PER_RUN: u64 = 1024;
 const MAX_RECEIPTS_PER_RUN: usize = 32;
+const MAX_RECIPIENTS: usize = 50;
 const DEFAULT_TTL_MS: u64 = 300_000;
 const MAX_TTL_MS: u64 = 3_600_000;
+/// Far above 64 runs of the 8 KiB that `POST /runs` accepts for each.
+const MAX_RUNS_FILE_BYTES: u64 = 1024 * 1024;
+const MAX_RUN_ID_CHARS: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct RunStore {
@@ -44,8 +51,9 @@ struct Run {
     generation: u64,
     attempts_started: u64,
     generation_attempts: usize,
-    ttl_ms: u64,
-    expires_at: Instant,
+    /// `None` for a prepared run that lasts until deletion or process exit.
+    ttl_ms: Option<u64>,
+    expires_at: Option<Instant>,
     sequence: Vec<Step>,
     receipts: VecDeque<Receipt>,
 }
@@ -93,6 +101,25 @@ fn default_ttl() -> u64 {
     DEFAULT_TTL_MS
 }
 
+/// The `SLEEPAPI_RUNS_FILE` document.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RunsFile {
+    #[serde(deserialize_with = "json_object::list")]
+    runs: Vec<PreparedRun>,
+}
+
+/// A `POST /runs` body with a chosen identifier. Without `ttl_ms` it does not expire.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PreparedRun {
+    run_id: String,
+    #[serde(deserialize_with = "json_object::list")]
+    sequence: Vec<Step>,
+    #[serde(default)]
+    ttl_ms: Option<u64>,
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct GenerationRequest {
@@ -106,19 +133,80 @@ struct SendRequest<M> {
     message: Object<M>,
 }
 
+/// One address, or a list of addresses. A single address is captured as a string.
+#[derive(Deserialize, Serialize)]
+#[serde(untagged)]
+pub(crate) enum Recipients {
+    One(String),
+    Many(Vec<String>),
+}
+
+impl Recipients {
+    /// Captures a one-item list as a string, the shape used before lists were accepted.
+    pub(crate) fn compact(self) -> Self {
+        match self {
+            Recipients::Many(mut addresses) if addresses.len() == 1 => {
+                Recipients::One(addresses.pop().expect("one address"))
+            }
+            recipients => recipients,
+        }
+    }
+
+    fn addresses(&self) -> &[String] {
+        match self {
+            Recipients::One(address) => std::slice::from_ref(address),
+            Recipients::Many(addresses) => addresses,
+        }
+    }
+
+    pub(crate) fn validate(&self, field: &str, allow_empty: bool) -> Result<(), ApiError> {
+        let addresses = self.addresses();
+        if (!allow_empty && addresses.is_empty())
+            || addresses.len() > MAX_RECIPIENTS
+            || addresses.iter().any(|address| address.trim().is_empty())
+        {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                format!("{field} must contain 1..={MAX_RECIPIENTS} non-empty addresses"),
+            ));
+        }
+        Ok(())
+    }
+}
+
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Email {
-    pub(crate) to: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
+    pub(crate) to: Recipients,
     pub(crate) subject: String,
-    pub(crate) text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) html: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) cc: Option<Recipients>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) bcc: Option<Recipients>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) reply_to: Option<Recipients>,
 }
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct Sms {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) from: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) messaging_service_sid: Option<String>,
     pub(crate) to: String,
-    pub(crate) text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) text: Option<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub(crate) media_urls: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) content_sid: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -129,6 +217,38 @@ pub(crate) enum Message {
 }
 
 impl Message {
+    /// Checks the content every channel needs, whichever route submitted it.
+    pub(crate) fn validate(&self) -> Result<(), ApiError> {
+        let missing = match self {
+            Message::Email(email) => {
+                email.to.validate("to", false)?;
+                for (field, recipients) in [
+                    ("cc", &email.cc),
+                    ("bcc", &email.bcc),
+                    ("reply_to", &email.reply_to),
+                ] {
+                    if let Some(recipients) = recipients {
+                        recipients.validate(field, true)?;
+                    }
+                }
+                email.text.is_none() && email.html.is_none()
+            }
+            Message::Sms(sms) => {
+                sms.text.is_none() && sms.media_urls.is_empty() && sms.content_sid.is_none()
+            }
+        };
+        if missing {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                match self {
+                    Message::Email(_) => "an email requires text or html",
+                    Message::Sms(_) => "an SMS requires text, a media URL or a content SID",
+                },
+            ));
+        }
+        Ok(())
+    }
+
     fn channel(&self) -> &'static str {
         match self {
             Message::Email(_) => "email",
@@ -185,13 +305,25 @@ struct Summary {
     generation: u64,
     attempts_started: u64,
     generation_attempts: usize,
-    ttl_ms: u64,
-    expires_in_ms: u64,
+    ttl_ms: Option<u64>,
+    expires_in_ms: Option<u64>,
     sequence: Vec<Step>,
     retained_receipts: usize,
 }
 
 impl Run {
+    fn new(sequence: Vec<Step>, ttl_ms: Option<u64>, now: Instant) -> Self {
+        Run {
+            generation: 1,
+            attempts_started: 0,
+            generation_attempts: 0,
+            ttl_ms,
+            expires_at: ttl_ms.map(|ttl_ms| now + Duration::from_millis(ttl_ms)),
+            sequence,
+            receipts: VecDeque::new(),
+        }
+    }
+
     fn summary(&self, id: &str, now: Instant) -> Summary {
         Summary {
             run_id: id.into(),
@@ -199,7 +331,9 @@ impl Run {
             attempts_started: self.attempts_started,
             generation_attempts: self.generation_attempts,
             ttl_ms: self.ttl_ms,
-            expires_in_ms: self.expires_at.saturating_duration_since(now).as_millis() as u64,
+            expires_in_ms: self
+                .expires_at
+                .map(|expires_at| expires_at.saturating_duration_since(now).as_millis() as u64),
             sequence: self.sequence.clone(),
             retained_receipts: self.receipts.len(),
         }
@@ -217,8 +351,70 @@ impl Run {
 }
 
 impl RunStore {
+    /// Creates the runs listed in a runs file, validated as `POST /runs` would
+    /// validate them. Any problem is returned so that startup stops.
+    pub(crate) fn load(path: &FilePath, max_duration_ms: u64) -> io::Result<Self> {
+        let invalid = |message: String| {
+            io::Error::new(
+                io::ErrorKind::InvalidData,
+                format!("invalid SLEEPAPI_RUNS_FILE {}: {message}", path.display()),
+            )
+        };
+        let mut bytes = Vec::new();
+        File::open(path)
+            .and_then(|file| file.take(MAX_RUNS_FILE_BYTES + 1).read_to_end(&mut bytes))
+            .map_err(|error| read_error(path, error))?;
+        if bytes.len() as u64 > MAX_RUNS_FILE_BYTES {
+            return Err(invalid("the file is larger than 1 MiB".into()));
+        }
+        // Some Windows editors and PowerShell 5 start UTF-8 files with a byte order mark.
+        let json = bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes);
+        let Object(file) = serde_json::from_slice::<Object<RunsFile>>(json)
+            .map_err(|error| invalid(error.to_string()))?;
+        if file.runs.len() > MAX_RUNS {
+            return Err(invalid(format!(
+                "the file has {} runs; the limit is {MAX_RUNS}",
+                file.runs.len()
+            )));
+        }
+        let now = Instant::now();
+        let mut store = RunStore::default();
+        let mut ids = Vec::with_capacity(file.runs.len());
+        for (index, run) in file.runs.into_iter().enumerate() {
+            let context = |message: &str| invalid(format!("runs[{index}]: {message}"));
+            validate_run_id(&run.run_id).map_err(|message| context(&message))?;
+            if store.runs.contains_key(&run.run_id) {
+                return Err(context(&format!(
+                    "run_id {:?} appears more than once",
+                    run.run_id
+                )));
+            }
+            let context =
+                |message: &str| invalid(format!("runs[{index}] {:?}: {message}", run.run_id));
+            validate_sequence_length(run.sequence.len())
+                .and_then(|()| run.ttl_ms.map_or(Ok(()), validate_ttl))
+                .map_err(|error| context(error.message()))?;
+            for (step_index, step) in run.sequence.iter().enumerate() {
+                validate_step(step, max_duration_ms).map_err(|error| {
+                    context(&format!("sequence[{step_index}]: {}", error.message()))
+                })?;
+            }
+            ids.push(run.run_id.clone());
+            store
+                .runs
+                .insert(run.run_id, Run::new(run.sequence, run.ttl_ms, now));
+        }
+        tracing::info!(
+            file = %path.display(),
+            runs = ?ids,
+            "created prepared runs from SLEEPAPI_RUNS_FILE"
+        );
+        Ok(store)
+    }
+
     fn prune(&mut self, now: Instant) {
-        self.runs.retain(|_, run| now < run.expires_at);
+        self.runs
+            .retain(|_, run| run.expires_at.is_none_or(|expires_at| now < expires_at));
     }
 
     fn get_mut(&mut self, id: &str) -> Result<&mut Run, ApiError> {
@@ -226,6 +422,103 @@ impl RunStore {
             .get_mut(id)
             .ok_or_else(|| ApiError::new(StatusCode::NOT_FOUND, "run not found or expired"))
     }
+}
+
+fn read_error(path: &FilePath, error: io::Error) -> io::Error {
+    let hint = match error.kind() {
+        io::ErrorKind::NotFound => {
+            " In Docker, mount the file into the container and set SLEEPAPI_RUNS_FILE to its path inside the container."
+        }
+        io::ErrorKind::PermissionDenied => {
+            " The Docker image runs as user 65532, so the file must be readable by all users (for example, chmod 644)."
+        }
+        io::ErrorKind::IsADirectory => {
+            " If Docker created this directory, the host path in the bind mount does not exist."
+        }
+        _ => "",
+    };
+    io::Error::new(
+        error.kind(),
+        format!(
+            "cannot read SLEEPAPI_RUNS_FILE {}: {error}.{hint}",
+            path.display()
+        ),
+    )
+}
+
+/// Chosen identifiers appear in URLs, so they are limited to unreserved
+/// characters. `run-<number>` is left to runs created with `POST /runs`.
+fn validate_run_id(id: &str) -> Result<(), String> {
+    let mut characters = id.chars();
+    let valid = characters
+        .next()
+        .is_some_and(|first| first.is_ascii_alphanumeric())
+        && id.len() <= MAX_RUN_ID_CHARS
+        && characters.all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | '.')
+        });
+    if !valid {
+        return Err(format!(
+            "run_id {id:?} must be 1 to {MAX_RUN_ID_CHARS} letters, digits, '-', '_' or '.', starting with a letter or digit"
+        ));
+    }
+    if id.strip_prefix("run-").is_some_and(|number| {
+        !number.is_empty() && number.bytes().all(|byte| byte.is_ascii_digit())
+    }) {
+        return Err(format!(
+            "run_id {id:?} has the form SleepAPI uses for runs created with POST /runs; choose another name"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_sequence_length(length: usize) -> Result<(), ApiError> {
+    if length == 0 || length > MAX_SEQUENCE_STEPS {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "sequence must contain 1..=64 steps",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_ttl(ttl_ms: u64) -> Result<(), ApiError> {
+    if !(1..=MAX_TTL_MS).contains(&ttl_ms) {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "ttl_ms must be in 1..=3600000",
+        ));
+    }
+    Ok(())
+}
+
+fn validate_step(step: &Step, max_duration_ms: u64) -> Result<(), ApiError> {
+    let status = validate_simulated_status(step.status_code)?;
+    if matches!(step.fault, Some(Fault::AcceptThenDrop {})) && !status.is_success() {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "accept_then_drop requires a supported 2xx status_code",
+        ));
+    }
+    if let Some(fixture) = &step.fixture {
+        fixture.validate()?;
+    }
+    if let Some(Fault::TruncatedResponse { after_bytes }) = step.fault {
+        let length = step.fixture.as_ref().map(|fixture| fixture.bytes().len());
+        if !length.is_some_and(|length| after_bytes > 0 && after_bytes < length) {
+            return Err(ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "truncated_response requires a fixture and 0 < after_bytes < its UTF-8 byte length",
+            ));
+        }
+    }
+    if step.duration_ms > max_duration_ms {
+        return Err(ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            format!("duration_ms must be in 0..={max_duration_ms}"),
+        ));
+    }
+    Ok(())
 }
 
 fn lock(store: &Mutex<RunStore>) -> Result<MutexGuard<'_, RunStore>, ApiError> {
@@ -249,6 +542,54 @@ pub(crate) fn routes() -> Router<AppState> {
         .route("/runs/{run_id}/sms", message_route(Message::Sms))
         .route("/runs/{run_id}/attempts", post(attempt))
         .route("/runs/{run_id}/reset", post(reset))
+        // A base URL for an unmodified HTTP client: any path, method, query, or
+        // body below it is one attempt. The generation is a number or `latest`.
+        .route("/runs/{run_id}/http/{generation}", passthrough_route())
+        .route("/runs/{run_id}/http/{generation}/", passthrough_route())
+        .route(
+            "/runs/{run_id}/http/{generation}/{*path}",
+            passthrough_route(),
+        )
+}
+
+fn passthrough_route() -> MethodRouter<AppState> {
+    // OPTIONS is left out so a browser preflight never consumes a step.
+    let handler = async |State(state): State<AppState>,
+                         path: Result<Path<HashMap<String, String>>, PathRejection>,
+                         version: Version,
+                         connection: Connection| {
+        let Path(params) =
+            path.map_err(|error| ApiError::new(error.status(), error.body_text()))?;
+        let generation = parse_generation(&params["generation"])?;
+        execute_attempt(
+            state,
+            params["run_id"].clone(),
+            version,
+            connection,
+            generation,
+            None,
+        )
+        .await
+    };
+    get(handler)
+        .post(handler)
+        .put(handler)
+        .patch(handler)
+        .delete(handler)
+}
+
+/// A path generation: a number pins the attempt to that generation and `latest`
+/// follows resets.
+pub(crate) fn parse_generation(value: &str) -> Result<Option<u64>, ApiError> {
+    if value == "latest" {
+        return Ok(None);
+    }
+    value.parse().map(Some).map_err(|_| {
+        ApiError::new(
+            StatusCode::BAD_REQUEST,
+            "generation must be a positive integer or latest",
+        )
+    })
 }
 
 async fn limits(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
@@ -279,47 +620,10 @@ async fn create(
     payload: Result<Json<Object<CreateRun>>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Json(Object(request)) = payload.map_err(ApiError::from)?;
-    if request.sequence.is_empty() || request.sequence.len() > MAX_SEQUENCE_STEPS {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "sequence must contain 1..=64 steps",
-        ));
-    }
-    if !(1..=MAX_TTL_MS).contains(&request.ttl_ms) {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "ttl_ms must be in 1..=3600000",
-        ));
-    }
+    validate_sequence_length(request.sequence.len())?;
+    validate_ttl(request.ttl_ms)?;
     for step in &request.sequence {
-        let status = validate_simulated_status(step.status_code)?;
-        if matches!(step.fault, Some(Fault::AcceptThenDrop {})) && !status.is_success() {
-            return Err(ApiError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                "accept_then_drop requires a supported 2xx status_code",
-            ));
-        }
-        if let Some(fixture) = &step.fixture {
-            fixture.validate()?;
-        }
-        if let Some(Fault::TruncatedResponse { after_bytes }) = step.fault {
-            let length = step.fixture.as_ref().map(|fixture| fixture.bytes().len());
-            if !length.is_some_and(|length| after_bytes > 0 && after_bytes < length) {
-                return Err(ApiError::new(
-                    StatusCode::UNPROCESSABLE_ENTITY,
-                    "truncated_response requires a fixture and 0 < after_bytes < its UTF-8 byte length",
-                ));
-            }
-        }
-        if step.duration_ms > state.config.max_duration_ms {
-            return Err(ApiError::new(
-                StatusCode::UNPROCESSABLE_ENTITY,
-                format!(
-                    "duration_ms must be in 0..={}",
-                    state.config.max_duration_ms,
-                ),
-            ));
-        }
+        validate_step(step, state.config.max_duration_ms)?;
     }
     let summary = {
         let mut store = lock(&state.runs)?;
@@ -339,15 +643,7 @@ async fn create(
             )
         })?;
         let id = format!("run-{next_id}");
-        let run = Run {
-            generation: 1,
-            attempts_started: 0,
-            generation_attempts: 0,
-            ttl_ms: request.ttl_ms,
-            expires_at: now + Duration::from_millis(request.ttl_ms),
-            sequence: request.sequence,
-            receipts: VecDeque::new(),
-        };
+        let run = Run::new(request.sequence, Some(request.ttl_ms), now);
         let summary = run.summary(&id, now);
         store.next_id = next_id;
         store.runs.insert(id, run);
@@ -524,13 +820,15 @@ fn message_route<M: DeserializeOwned + Send + 'static>(
                     payload: Result<Json<Object<SendRequest<M>>>, JsonRejection>| {
             let id = path_id(path)?;
             let Json(Object(request)) = payload.map_err(ApiError::from)?;
+            let message = wrap(request.message.0);
+            message.validate()?;
             execute_attempt(
                 state,
                 id,
                 version,
                 connection,
-                request.generation,
-                Some(wrap(request.message.0)),
+                Some(request.generation),
+                Some(message),
             )
             .await
         },
@@ -546,7 +844,15 @@ async fn attempt(
 ) -> Result<Response, ApiError> {
     let id = path_id(path)?;
     let Json(Object(request)) = payload.map_err(ApiError::from)?;
-    execute_attempt(state, id, version, connection, request.generation, None).await
+    execute_attempt(
+        state,
+        id,
+        version,
+        connection,
+        Some(request.generation),
+        None,
+    )
+    .await
 }
 
 pub(crate) async fn execute_attempt(
@@ -554,7 +860,7 @@ pub(crate) async fn execute_attempt(
     id: String,
     version: Version,
     connection: Connection,
-    generation: u64,
+    generation: Option<u64>,
     message: Option<Message>,
 ) -> Result<Response, ApiError> {
     let operation = message.as_ref().map_or("run", Message::channel);
@@ -570,7 +876,9 @@ pub(crate) async fn execute_attempt(
         let now = Instant::now();
         store.prune(now);
         let run = store.get_mut(&id)?;
-        run.check_generation(generation)?;
+        if let Some(generation) = generation {
+            run.check_generation(generation)?;
+        }
         if run.attempts_started >= MAX_ATTEMPTS_PER_RUN {
             return Err(ApiError::new(
                 StatusCode::CONFLICT,

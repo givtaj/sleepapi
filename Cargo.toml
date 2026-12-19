@@ -1,13 +1,13 @@
 [package]
 name = "sleepapi"
-version = "0.1.1-alpha.6"
+version = "0.1.1-alpha.9"
 edition = "2024"
 rust-version = "1.94"
-description = "An Axum devtool for simulating slow HTTP responses with different waiting strategies"
+description = "Test how your email or SMS worker handles provider retries and lost acknowledgements, locally. Works with the Resend and Twilio SDKs."
 license = "MIT"
 repository = "https://github.com/givtaj/sleepapi"
 readme = "README.md"
-keywords = ["http", "simulation", "latency", "axum", "tokio"]
+keywords = ["email", "sms", "retry", "testing", "mock"]
 categories = ["development-tools", "web-programming::http-server"]
 
 [dependencies]

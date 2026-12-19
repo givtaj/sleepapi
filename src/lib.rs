@@ -47,9 +47,13 @@ struct AppState {
 pub fn router(config: Config) -> std::io::Result<Router> {
     config.validate()?;
     let cors_origins = config.cors_origins()?;
+    let runs = match &config.runs_file {
+        Some(path) => runs::RunStore::load(path, config.max_duration_ms)?,
+        None => runs::RunStore::default(),
+    };
     let state = AppState {
         slots: Arc::new(Semaphore::new(config.max_in_flight)),
-        runs: Arc::new(Mutex::new(runs::RunStore::default())),
+        runs: Arc::new(Mutex::new(runs)),
         config,
     };
     let app = Router::new()

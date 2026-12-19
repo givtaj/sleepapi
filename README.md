@@ -4,194 +4,162 @@
 
 # sleepapi
 
-Test how your HTTP client handles slow responses, failures, and recovery with
-repeatable local scenarios. SleepAPI lets you:
+[![npm](https://img.shields.io/npm/v/%40sleepapi%2Fclient?label=npm%20%40sleepapi%2Fclient&logo=npm)](https://www.npmjs.com/package/@sleepapi/client)
+[![crates.io](https://img.shields.io/crates/v/sleepapi?label=crates.io%20sleepapi&logo=rust)](https://crates.io/crates/sleepapi)
+[![docs.rs](https://img.shields.io/docsrs/sleepapi?label=docs.rs&logo=docsdotrs)](https://docs.rs/sleepapi)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-- Exercise loading states and timeouts with configurable response delays.
-- Test retries against a sequence such as `503 → 503 → 200`, then reset and replay it.
-- Return exact response bodies or simulate dropped connections and truncated responses.
+[Website](https://sleepapi.givtaj.workers.dev/) · [Case study](https://givtaj.github.io/projects/sleepapi/)
 
-SleepAPI is built with Rust, Axum, and Tokio. It runs locally with no external
-provider or hosted service. SleepAPI ships **source plus a Dockerfile**; build
-the image locally using Docker's configured default platform. The quickstart
-uses the published **v0.1.1-alpha.6** source. See the
-[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6).
+**Test how your email or SMS worker handles provider retries and lost
+acknowledgements, locally, before a real provider does it to you in production.**
 
-Testing a notification worker? Current source includes a JavaScript/TypeScript SDK,
-a Rust HTTP client, and a Rust library you can embed directly. Run an email
-through a `429 → 202` retry, inspect both submissions, or simulate a provider
-accepting the email and dropping the reply. [Run the Node.js and React examples](docs/messaging.md#run-the-nodejs-and-react-examples) · [Messaging guide](docs/messaging.md)
+Point your worker at SleepAPI instead of Resend or Twilio, script what the
+"provider" replies, and check what your worker did about it:
 
-[Quickstart](#quickstart-two-failures-then-success) · [API reference](#http-contract) ·
-[Configuration](#configuration) · [Development](#develop) · [Contributing](CONTRIBUTING.md)
+- **Retries.** Reply `429` with `Retry-After`, then `202`, and check that the
+  worker waited and sent once more, not five times.
+- **Lost acknowledgements.** Accept the message, then drop the connection before
+  the reply (`accept_then_drop`). The worker sees a network error, but the
+  "provider" has the message. Does your worker resend it and double-send, or
+  mark it for reconciliation?
+- **Inspection.** Every submission is captured with its recipient, subject and
+  text, and each attempt has a receipt that records whether the simulated
+  provider accepted it.
 
-## Quickstart: two failures, then success
+It works with the official Resend and Twilio Node SDKs by changing their base
+URL, with the bundled JavaScript/TypeScript and Rust clients, or with plain
+HTTP. Everything runs on your machine with no provider account or hosted service.
 
-In this quickstart the client sends `POST /runs/{run_id}/attempts` with the run's current
-generation in a JSON object, such as `{"generation":1}`. To exercise an existing
-client's retry policy, its request builder must be able to send that method,
-path, and body. The [Python retry-client example](docs/client-acceptance.md)
-compares the responses the client received with the server's receipts.
+| Package | Install | For |
+| --- | --- | --- |
+| [Docker image](https://github.com/givtaj/sleepapi/pkgs/container/sleepapi) | `docker run ghcr.io/givtaj/sleepapi` | The local server |
+| [`@sleepapi/client` on npm](https://www.npmjs.com/package/@sleepapi/client) | `npm install --save-dev @sleepapi/client` | Node.js and TypeScript tests against the server |
+| [`sleepapi` on crates.io](https://crates.io/crates/sleepapi) | `cargo add --dev sleepapi` | Rust tests, in process, no server |
 
-This example creates a run, sends three requests, then resets and replays the
-sequence. Use a POSIX shell (macOS/Linux, WSL, or Git Bash) with Git, `curl`,
-and `jq` installed, and Docker running in Linux-container mode. Docker compiles
-the Rust server during the build.
+Writing Rust tests? The [`sleepapi` crate on crates.io](https://crates.io/crates/sleepapi) runs the
+simulator inside your test process, with no server or Docker: `cargo add --dev sleepapi`.
+See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs/sleepapi).
+
+[Quickstart](#quickstart-a-lost-acknowledgement) ·
+[Resend and Twilio SDKs](examples/provider-sdks/README.md) ·
+[npm client](https://www.npmjs.com/package/@sleepapi/client) ·
+[Rust crate](https://crates.io/crates/sleepapi) ·
+[Messaging guide](docs/messaging.md) · [API reference](#http-contract) ·
+[Contributing](CONTRIBUTING.md)
+
+## Quickstart: a lost acknowledgement
+
+You need Docker in Linux-container mode, plus `curl` and `jq` in a POSIX shell
+(macOS/Linux, WSL or Git Bash).
 
 ### 1. Start SleepAPI
 
-In one terminal, clone the released source, build its Dockerfile, and start the
-server. The build uses your Docker platform defaults; no `--platform` override
-is required:
-
 ```sh
-git clone --branch v0.1.1-alpha.6 --depth 1 https://github.com/givtaj/sleepapi.git sleepapi-alpha6
-cd sleepapi-alpha6
-docker build -t sleepapi:0.1.1-alpha.6 .
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:0.1.1-alpha.6
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
-The first build downloads base images and Rust dependencies. Wait for
-`sleepapi listening` before continuing. You can also [build the current source](#build-the-current-source)
-or [run with Rust](#run-with-rust).
+Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
+and ARM64 hosts. To build from source instead, see
+[Build the current source](#build-the-current-source)
+or run `cargo run --locked --bin sleepapi` from a checkout with Rust 1.94 or newer.
 
-### 2. Get two failures followed by success
+### 2. Script the provider: rate limit, then accept and drop the reply
 
-Run the remaining steps in a second terminal, keeping the same shell open so
-the variables and function remain available. Create a run and save its returned
-ID and generation:
+In a second terminal, create a run. The first send gets `429` with
+`Retry-After: 1`. The second is accepted with `202`, but the connection is
+closed before your worker sees the reply.
 
 ```sh
 BASE_URL=http://127.0.0.1:3000
 RUN=$(curl -fsS "$BASE_URL/runs" \
   -H 'Content-Type: application/json' \
   -d '{"sequence":[
-    {"status_code":503,"duration_ms":50},
-    {"status_code":503,"duration_ms":50},
-    {"status_code":200,"duration_ms":50}
+    {"status_code":429,"duration_ms":0,"fixture":{
+      "content_type":"application/json",
+      "body":"{\"error\":\"rate_limited\"}",
+      "headers":{"retry-after":"1"}}},
+    {"status_code":202,"duration_ms":0,"fault":{"type":"accept_then_drop"}}
   ]}')
 RUN_ID=$(printf '%s' "$RUN" | jq -er '.run_id')
 GENERATION=$(printf '%s' "$RUN" | jq -er '.generation')
+```
 
-try_sequence() {
-  for attempt in 1 2 3; do
-    curl -sS -o /dev/null -w "Attempt $attempt: HTTP %{http_code}\n" \
-      "$BASE_URL/runs/$RUN_ID/attempts" \
-      -H 'Content-Type: application/json' \
-      -d "{\"generation\":$GENERATION}"
-  done
+### 3. Send the same email twice, as a worker would
+
+```sh
+send_welcome() {
+  curl -sS -o /dev/null -w "HTTP %{http_code}\n" "$BASE_URL/runs/$RUN_ID/email" \
+    -H 'Content-Type: application/json' \
+    -d "{\"generation\":$GENERATION,\"message\":{
+      \"to\":\"ada@example.test\",\"subject\":\"Welcome\",\"text\":\"Hello Ada\"}}"
 }
-try_sequence
+send_welcome
+sleep 1
+send_welcome
 ```
 
 Expected output:
 
 ```text
-Attempt 1: HTTP 503
-Attempt 2: HTTP 503
-Attempt 3: HTTP 200
+HTTP 429
+curl: (52) Empty reply from server
+HTTP 000
 ```
 
-These are actual HTTP statuses. The loop sends each request; SleepAPI does not
-retry for you. The attempt requests deliberately omit curl's `--fail` flag
-because the `503` responses are expected.
+The second send looks like a network failure to the sender. A worker that blindly
+retries it would deliver the welcome email twice.
 
-### 3. Reset and repeat
-
-Reset the run, save the **new generation** from the response, and call the same
-function again:
+### 4. See what the provider actually received
 
 ```sh
-RESET=$(curl -fsS "$BASE_URL/runs/$RUN_ID/reset" \
-  -H 'Content-Type: application/json' \
-  -d "{\"generation\":$GENERATION}")
-GENERATION=$(printf '%s' "$RESET" | jq -er '.generation')
-try_sequence
+curl -fsS "$BASE_URL/runs/$RUN_ID/messages" \
+  | jq -c '.messages[] | {attempt, status, to: .message.to}'
+curl -fsS "$BASE_URL/runs/$RUN_ID/receipts" \
+  | jq -c '.receipts[] | {attempt, outcome, provider_accepted}'
 ```
 
-You get the same `503`, `503`, `200` output again. Reset rewinds the sequence and
-clears its receipts; the new generation prevents old requests from consuming
-steps in the replay. A fourth attempt without resetting returns `409` because
-the sequence is exhausted. Runs expire after five minutes by default; reset
-does not extend that lifetime.
-
-### 4. Clean up
-
-Delete your run:
-
-```sh
-curl -fsS -X DELETE "$BASE_URL/runs/$RUN_ID"
+```text
+{"attempt":1,"status":429,"to":"ada@example.test"}
+{"attempt":2,"status":202,"to":"ada@example.test"}
+{"attempt":1,"outcome":"completed","provider_accepted":null}
+{"attempt":2,"outcome":"fault_injected","provider_accepted":true}
 ```
 
-If you used Docker above, stop the container:
+Both submissions were captured, and the receipt shows the second was accepted
+even though the reply never arrived. In a real test, assert on these from your
+test suite rather than reading them by eye. Clean up with
+`curl -fsS -X DELETE "$BASE_URL/runs/$RUN_ID"` and `docker stop --timeout 7 sleepapi`
+(or Ctrl-C for the Rust server).
 
-```sh
-docker stop --timeout 7 sleepapi
-```
+### Next: run it against your own worker
 
-For the Rust startup, stop the server with Ctrl-C instead of `docker stop`.
+- **Already using Resend or Twilio?** Set the official SDK's base URL to the run
+  and keep your code unchanged: [Resend and Twilio SDK example](examples/provider-sdks/README.md).
+- **Node.js or TypeScript worker:** the [`@sleepapi/client` package](https://www.npmjs.com/package/@sleepapi/client) and a
+  [welcome-email retry test](docs/messaging.md#run-the-nodejs-and-react-examples).
+- **Rust worker:** the [HTTP client and async worker example](docs/messaging.md#embed-the-library-in-a-rust-app).
+- **Rust tests without a server:** the [`sleepapi` crate](https://crates.io/crates/sleepapi)
+  scripts replies and captures sends in process. See its [README](crates/sleepapi/README.md).
+- **The details:** [messaging wire contract](docs/messaging.md#native-wire-contract)
+  and [fault semantics](docs/response-fixtures.md#transport-faults).
 
-See the [recovery-run guide](docs/recovery-runs.md) for the full contract and
-[fixtures and transport faults](docs/response-fixtures.md) for custom responses.
+## Also included: generic retry sequences and delays
 
-## Run with Docker
+SleepAPI started as a general slow-and-failing HTTP endpoint, and those tools
+still work for any HTTP client, not just messaging workers.
 
-The container targets are Linux `amd64` and `arm64`. Use Docker Engine on Linux or Docker
-Desktop in Linux-container mode on macOS and Windows; Rust is not needed on the
-host. Docker runs the API locally; it does not connect to a hosted SleepAPI service.
+A recovery run replays a fixed sequence such as `503 → 503 → 200` on
+`POST /runs/{run_id}/attempts`, and can be reset and replayed. To test an
+existing client without changing how it builds requests, set its base URL to
+`http://127.0.0.1:3000/runs/{run_id}/http/{generation}` (or `/http/latest` to
+keep one URL across resets). Every request below it takes the next step,
+whatever its method, path, query or body. See the
+[recovery-run guide](docs/recovery-runs.md#point-an-unmodified-client-at-a-run) and the
+[Python retry-client example](docs/client-acceptance.md).
 
-CI covers both Linux architectures. Docker Desktop was also checked locally on
-macOS; Windows host integration and native Windows builds have not been tested.
-
-### Build the current source
-
-Build locally using Docker's configured platform defaults:
-
-```sh
-git clone https://github.com/givtaj/sleepapi.git
-cd sleepapi
-docker build -t sleepapi:dev .
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:dev
-```
-
-The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
-The command above exposes it only on your host's loopback address. The same
-Dockerfile serves both Intel/AMD and ARM64 hosts. The `dev` tag describes your
-local checkout, which may differ from a released version. Building requires
-network access to download base images
-and Rust dependencies. The Rust compiler stays in the build stage, outside the
-runtime image.
-
-For a version-pinned build, use the [quickstart](#1-start-sleepapi).
-New releases distribute source and the Dockerfile, not prebuilt registry images.
-
-### Configure and stop the container
-
-After building `sleepapi:dev` above, configure it with environment variables:
-
-```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 sleepapi:dev
-```
-
-Stop it from another terminal with `docker stop --timeout 7 sleepapi`. The default
-application grace period is five seconds; keep Docker's stop timeout longer than
-`SLEEPAPI_SHUTDOWN_GRACE_MS` when overriding that setting. Docker forwards SIGTERM
-to the binary running as PID 1.
-
-## Run with Rust
-
-Install Rust 1.94 or newer, then from this directory:
-
-```sh
-cargo run --locked
-```
-
-The server listens at `http://127.0.0.1:3000` by default.
-
-## Try the API
-
-After starting with Docker or Rust, use another terminal. The `sh` examples in
-this document use POSIX shell syntax (macOS/Linux, WSL, or Git Bash):
+Stateless routes wait for a configurable delay and return a chosen status, for
+loading states and timeouts:
 
 ```sh
 curl -sS http://127.0.0.1:3000/health
@@ -239,6 +207,202 @@ recipient and content, use the [run-scoped messaging API](docs/messaging.md).
 The HTTP connection
 stays open until the delay completes, including when selecting `tokio_spawn` or
 a status such as `202`. This version has no background-job queue or polling API.
+
+## Run with Docker
+
+Each release from alpha.7 on publishes a prebuilt image at
+`ghcr.io/givtaj/sleepapi` for Linux `amd64` and `arm64`. Use Docker Engine on
+Linux or Docker Desktop in Linux-container mode on macOS and Windows; Rust is
+not needed on the host. Docker runs the API locally; it does not connect to a
+hosted SleepAPI service.
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+```
+
+The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
+The command above exposes it only on your host's loopback address; to use
+another host port, change the first number, as in `-p 127.0.0.1:3100:3000`.
+Pin a version tag in tests and CI. `latest` follows the newest release.
+
+### Configure and stop the container
+
+Pass the [configuration](#configuration) variables with `-e`:
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
+  -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
+  -e SLEEPAPI_MAX_IN_FLIGHT=128 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+```
+
+The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
+Leave it as it is and choose the host address and port with `-p`. The server
+keeps runs in memory and writes no files, so no volume is needed and the
+container also works with `--read-only`. A [runs file](#load-prepared-runs-at-startup)
+is only read, so it can be mounted read-only too.
+
+Stop it from another terminal with `docker stop --timeout 7 sleepapi`. The default
+application grace period is five seconds; keep Docker's stop timeout longer than
+`SLEEPAPI_SHUTDOWN_GRACE_MS` when overriding that setting. Docker forwards SIGTERM
+to the binary running as PID 1.
+
+With `--rm`, stopping the container also removes it, so the next `docker run`
+can reuse the name and port. If `docker run` reports that the name `/sleepapi`
+is already in use, or that port 3000 is already allocated, an earlier container
+is still running: for example, its terminal was closed without stopping it, or
+the Compose service below is up. Stop it with `docker stop --timeout 7 sleepapi`
+(or `docker compose down`) and start again.
+
+### Use with Docker Compose
+
+The repository's [`compose.yaml`](compose.yaml) runs the same image, so
+`docker compose up` in a checkout starts it on `http://127.0.0.1:3000`. Ctrl-C
+stops the container but keeps it and the project network for the next
+`docker compose up`; run `docker compose down` to remove both. To test
+another service against SleepAPI, add it to your own Compose file. Other
+services reach it by service name, at `http://sleepapi:3000`:
+
+```yaml
+services:
+  sleepapi:
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+    ports:
+      - "127.0.0.1:3000:3000"
+    stop_grace_period: 7s
+
+  worker:
+    build: .
+    environment:
+      PROVIDER_BASE_URL: http://sleepapi:3000
+    depends_on:
+      - sleepapi
+```
+
+### Load prepared runs at startup
+
+Runs you create with `POST /runs` are gone after a restart. For checks you
+repeat often, list the runs in a JSON file and set `SLEEPAPI_RUNS_FILE` to its
+path. SleepAPI creates them at startup with the IDs you choose, so other
+services can use fixed URLs. Each entry is a `POST /runs` body plus a `run_id`:
+
+```json
+{
+  "runs": [
+    {
+      "run_id": "payments-flaky",
+      "sequence": [
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 200, "duration_ms": 50 }
+      ]
+    }
+  ]
+}
+```
+
+Runs files work from alpha.9 on. Mount the file read-only next to the service
+that uses it:
+
+```yaml
+services:
+  sleepapi:
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+    ports:
+      - "127.0.0.1:3000:3000"
+    environment:
+      SLEEPAPI_RUNS_FILE: /etc/sleepapi/runs.json
+    volumes:
+      - ./sleepapi-runs.json:/etc/sleepapi/runs.json:ro
+    read_only: true
+    stop_grace_period: 7s
+
+  worker:
+    build: .
+    environment:
+      PAYMENTS_BASE_URL: http://sleepapi:3000/runs/payments-flaky/http/latest
+    depends_on:
+      sleepapi:
+        condition: service_healthy
+```
+
+Runs from the file do not expire unless an entry sets `ttl_ms`. A mistake in the
+file stops SleepAPI at startup with a message that names the entry, for example
+`sleepapi: invalid SLEEPAPI_RUNS_FILE /etc/sleepapi/runs.json: runs[0] "payments-flaky": sequence[1]: duration_ms must be in 0..=30000`.
+The file must exist on the host before `docker compose up` and be readable by
+all users (`chmod 644`), because the image runs as user 65532.
+
+Between checks, reset a run to start its sequence again, or run
+`docker compose restart sleepapi` to recreate every run from the file. URLs with
+`latest` as the generation keep working after a reset. The
+[recovery-run guide](docs/recovery-runs.md#load-runs-from-a-file-at-startup) has
+the full file format and reset commands, and
+[examples/prepared-runs](examples/prepared-runs/compose.yaml) is a runnable
+Compose example.
+
+### Use in GitHub Actions
+
+Run it as a service container next to the job's steps:
+
+```yaml
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    services:
+      sleepapi:
+        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+        ports:
+          - 3000:3000
+    steps:
+      - uses: actions/checkout@v6
+      - run: curl -fsS --retry 10 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health
+      - run: npm test
+```
+
+### Wait until it is ready
+
+The server is ready when `GET /health` returns `200`, usually well under a
+second after the container starts. From alpha.8 on, the image includes a
+Docker health check that runs `sleepapi healthcheck` inside the container, so
+`docker ps` shows `healthy`, a GitHub Actions service
+container is ready before the first step runs, and Compose can order startup:
+
+```yaml
+    depends_on:
+      sleepapi:
+        condition: service_healthy
+```
+
+The probe is a short-lived process that Docker starts in the container every
+ten seconds. To leave it out of a timing-sensitive run, start the container
+with `docker run --no-healthcheck`.
+
+### Build the current source
+
+To run unreleased changes, build the image yourself:
+
+```sh
+git clone https://github.com/givtaj/sleepapi.git
+cd sleepapi
+docker build -t sleepapi:dev .
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 sleepapi:dev
+```
+
+The same Dockerfile serves both Intel/AMD and ARM64 hosts. The `dev` tag describes your
+local checkout, which may differ from a released version. Building requires
+network access to download base images and Rust dependencies. The Rust compiler
+stays in the build stage, outside the runtime image.
+
+## Run with Rust
+
+Install Rust 1.94 or newer, then from this directory:
+
+```sh
+cargo run --locked
+```
+
+The server listens at `http://127.0.0.1:3000` by default.
+
 
 ## Scenarios
 
@@ -372,15 +536,17 @@ exhausting the shared capacity returns HTTP `429`, `Retry-After: 1`, and:
 | `GET /runs`, `POST /runs` | Inspect recovery limits or create an isolated run |
 | `GET /runs/{run_id}` | Inspect the run's sequence, generation, budget and expiry |
 | `POST /runs/{run_id}/attempts` | Consume the next sequence step using the current generation |
-| `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (current source) |
+| any method on `/runs/{run_id}/http/{generation}` and paths below it | Base URL for an unmodified client: each request takes the next step; `generation` is a number or `latest` (since alpha.7) |
+| `POST /runs/{run_id}/email`, `POST /runs/{run_id}/sms` | Capture one message and execute the next configured response (since alpha.7) |
+| `POST /runs/{run_id}/providers/{generation}/resend/emails` | Resend-shaped send for the official SDK; captured like an email (since alpha.7). `generation` can also be `latest` since alpha.9 |
+| `POST /runs/{run_id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json` | Twilio-shaped send for the official SDK; captured like an SMS (since alpha.7). `generation` can also be `latest` since alpha.9 |
 | `GET /runs/{run_id}/messages` | Inspect messages among the 32 most recent admissions |
 | `GET /runs/{run_id}/receipts` | Inspect the newest bounded attempt receipts |
 | `POST /runs/{run_id}/reset` | Advance generation, restart the sequence and clear receipts |
 | `DELETE /runs/{run_id}` | Remove a run and its retained state |
 
 The read-only [metadata endpoint and capability-check example](docs/server-metadata.md)
-are included in the **published alpha.6 source** used by the quickstart. The older
-alpha.4 source does not contain `/metadata`.
+is available since alpha.5; the older alpha.4 source does not contain `/metadata`.
 Check explicit capabilities rather than inferring support from the package
 version; metadata is a declaration, not verified binary or image provenance.
 
@@ -423,8 +589,13 @@ to scheduling and timer resolution; this is not a precise benchmarking clock.
 Allow your frontend's exact origin to enable cross-origin JSON requests:
 
 ```sh
-SLEEPAPI_CORS_ORIGINS=http://localhost:5173 cargo run
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
+  -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
+
+From a source checkout, the equivalent is
+`SLEEPAPI_CORS_ORIGINS=http://localhost:5173 cargo run --locked`.
 
 From that frontend:
 
@@ -443,31 +614,47 @@ Use a comma-separated list for multiple origins, such as
 optional port, with no trailing slash or path. Wildcards and credential-bearing
 URLs are rejected. An unset or empty list leaves cross-origin access disabled.
 This permits GET, HEAD, POST, and DELETE with `Content-Type` and `Authorization` headers,
-and exposes `Retry-After`, `WWW-Authenticate`, and `Allow` to JavaScript. Builds
-from the current source also expose the fixture's `X-Request-ID` header. Cookie
+and exposes `Retry-After`, `WWW-Authenticate`, `Allow`, and the fixture's
+`X-Request-ID` header to JavaScript. Cookie
 credentials are not enabled. CORS controls browser access; it is not authentication.
 
 ## Configuration
 
 | Environment variable | Default | Meaning |
 | --- | --- | --- |
-| `SLEEPAPI_ADDR` | `127.0.0.1:3000` | Listen IP and port (IPv6 uses `[::1]:3000`) |
+| `SLEEPAPI_ADDR` | `127.0.0.1:3000`; `0.0.0.0:3000` in the Docker image | Listen IP and port (IPv6 uses `[::1]:3000`) |
 | `SLEEPAPI_MAX_DURATION_MS` | `30000` | Maximum requested wait; `1`–`3600000` |
 | `SLEEPAPI_MAX_IN_FLIGHT` | `64` | Shared active-wait limit; `1`–`1024` |
 | `SLEEPAPI_SHUTDOWN_GRACE_MS` | `5000` | Time to drain after first Ctrl-C/SIGTERM; `1`–`60000` |
 | `SLEEPAPI_CORS_ORIGINS` | Empty | Comma-separated exact frontend origins; empty disables CORS |
+| `SLEEPAPI_RUNS_FILE` | Unset | JSON file of runs to create at startup; see [Load prepared runs at startup](#load-prepared-runs-at-startup) (since alpha.9) |
 | `RUST_LOG` | `sleepapi=info` | Tracing filter |
+
+With Docker, pass each variable with `-e` and choose the host port with `-p`:
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
+  -e SLEEPAPI_MAX_DURATION_MS=60000 \
+  -e SLEEPAPI_MAX_IN_FLIGHT=128 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+```
+
+From a source checkout:
 
 ```sh
 SLEEPAPI_ADDR=127.0.0.1:3100 \
 SLEEPAPI_MAX_DURATION_MS=60000 \
 SLEEPAPI_MAX_IN_FLIGHT=128 \
-cargo run
+cargo run --locked
 ```
 
 If the configured maximum is below the default 400 ms, provide `duration_ms`
-explicitly. Invalid configuration stops startup. The server defaults to loopback;
-it is a local development tool with no authentication.
+explicitly. Invalid configuration stops startup with exit status 1 and a
+one-line `sleepapi: ...` message on standard error. The server defaults to
+loopback; it is a local development tool with no authentication.
+
+`sleepapi healthcheck` requests `/health` from the server at `SLEEPAPI_ADDR`
+and exits `0` only when it answers `200`. The image's Docker health check uses it.
 
 Stateless simulation requests and recovery-run attempts share the same capacity
 pool. Run creation, inspection, reset, and deletion do not consume simulation
@@ -535,98 +722,38 @@ python3 scripts/alpha-smoke.py --binary target/release/sleepapi
 python3 examples/retry-client.py --binary target/release/sleepapi
 ```
 
-The alpha smoke command launches and cleans up its own loopback processes. It
-checks response correctness, health responsiveness, and capacity recovery and
-prints a JSON receipt. The fixed workload and limits are local regression gates;
-they do not establish maximum throughput or production capacity.
-
-The retry-client example also launches and cleans up its own server with
-`--binary`. It checks bounded retries and reset/replay against the alpha.4 API
-contract; it can also target an existing loopback server with `--base-url`.
-See [client acceptance](docs/client-acceptance.md) for pinned-release instructions
-and the distinction between this example and external client acceptance.
-
-GitHub Actions runs only on Linux. It checks formatting, Clippy, tests, release
-builds, and source packaging on stable Rust, and tests the supported minimum Rust
-1.94.0. Separate native Linux `amd64` and `arm64` jobs build the Docker image and
-verify container HTTP behavior, CORS, and shutdown. CI builds images only for
-testing and never pushes them to a registry. See [Releasing](docs/RELEASING.md)
-for the source-release checklist. A configured workflow is not evidence that a
-release candidate has passed: check the run for the exact release commit.
-Process tests cover graceful drain, stalled request bodies, repeated signals,
-and blocking work at shutdown.
-
-For benchmarks on a Linux Docker host, sample a running SleepAPI container's
-process resources alongside the HTTP client:
-
-```sh
-python3 scripts/benchmark-resources.py --container sleepapi \
-  --output /tmp/sleepapi-resources.jsonl --max-duration-secs 60
-```
-
-The sampler sends no HTTP requests and does not start or stop containers. It
-records CPU time, resident process memory, and live OS thread counts every
-100 ms. CPU usage of 100% means one logical CPU; resident memory is not total
-container memory. Run it on the Docker daemon's Linux host with its host `/proc`
-view. Output files must be new. Use `--stop-file PATH` or SIGINT/SIGTERM to end
-sampling early. Align samples with the client's measured interval and keep
-warmup separate; brief peaks can fall between samples.
-
-For a complete four-method experiment, use the
-[October 29 Linux ARM64 benchmark](docs/benchmark-results/2026-10-29-linux-arm64/README.md).
-It includes a reproducible Docker namespace runner, raw request/resource samples,
-an independent offline verifier, and load, overload, and cancellation results.
-This runner works inside a Linux Docker VM without mounting host namespaces or
-the Docker socket into a container. Its recorded numbers describe that setup
-and workload, not a maximum-capacity guarantee.
-
 Run the container checks locally with Docker and Python 3:
 
 ```sh
 docker build -t sleepapi:ci .
-python3 scripts/docker-smoke.py sleepapi:ci --metadata
+python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
 ```
+
+See [CONTRIBUTING](CONTRIBUTING.md#what-the-checks-cover) for what each check
+covers and what CI runs, and [Releasing](docs/RELEASING.md) for the
+source-release checklist.
 
 The code is split into the HTTP contract (`src/lib.rs`), the four waiting
 implementations (`src/wait.rs`), environment configuration (`src/config.rs`),
 scenario presets (`src/scenario.rs`), error responses (`src/error.rs`),
 and server startup/shutdown (`src/main.rs`).
 
-## Release status
+## Project status
 
-**v0.1.1-alpha.6** was published on **25 November 2026 (Europe/Madrid)**.
-It combines request validation, capability-client, browser
-fixture-header, and Docker smoke cleanup fixes with the opt-in
-[`accept_then_drop` lost-final-reply fault](docs/response-fixtures.md#transport-faults).
-[All four main CI jobs](https://github.com/givtaj/sleepapi/actions/runs/45592959784)
-passed on released commit `0085226a91eb5f5a989de7377bb0e3e35a21d439`.
-[Fresh tagged-source verification](docs/release-evidence/2026-11-25-alpha6/README.md)
-passed for a default-platform Linux ARM64 Docker build, a native macOS ARM64
-install with both lost-reply restart controls, and anonymous release/archive
-access. The quickstart now builds that verified source tag locally. No Docker
-images or executable assets were published.
+The latest release is
+[v0.1.1-alpha.9](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9),
+published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
+It adds runs loaded from a file at startup and `latest` on the provider routes.
+Alpha.8 added the image health check, and alpha.7 was the first release with the
+email/SMS routes and the Resend and Twilio adapters used in the quickstart.
+Release dates, verified commits and CI records are in the [changelog](CHANGELOG.md).
 
-The immutable alpha.6 tag retains the preparation-time candidate wording and
-alpha.5 quickstart pin. This completion record and updated quickstart are later
-documentation on main; they do not move the tag or change its source.
+Current focus is the notification-worker use case above. These parts are frozen:
+they keep working and stay tested, but get no new features for now.
 
-**v0.1.1-alpha.5** was published on **17 November 2026 (Europe/Madrid)** as
-source plus a Dockerfile. It adds versioned
-[server metadata and capability checks](docs/server-metadata.md) to recovery
-runs, exact UTF-8 response fixtures, and HTTP/1.1 transport faults.
-[Main CI](https://github.com/givtaj/sleepapi/actions/runs/44051798111) passed all
-four jobs on released commit `f10bd4c9551f4617f68e9ba7aa08385e178dff6a`.
-[Fresh tagged-source installation and public-access verification](docs/release-evidence/2026-11-17-alpha5/README.md)
-passed; the quickstart used that verified tag after its release. No Docker images
-were published for alpha.5, and registry image publication remains disabled.
-
-Publication status and platform limits are recorded in the
-[GitHub prerelease notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6).
-See the [changelog](CHANGELOG.md), [alpha gates](docs/ALPHA_READINESS.md), and
-[release checklist](docs/RELEASING.md) for scope and acceptance thresholds.
-Earlier release tags, including [alpha.4](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
-and [v0.1.0](https://github.com/givtaj/sleepapi/releases/tag/v0.1.0),
-remain available and unchanged.
+- The embedded WebAssembly build, the WASI HTTP component and the browser
+  playground ([portable engine](portable/README.md)).
+- Resource benchmarks and the benchmark tooling.
 
 ## License
 

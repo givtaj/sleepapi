@@ -1,39 +1,68 @@
 # Releasing SleepAPI
 
-The current source prerelease is **`0.1.1-alpha.6` — published on
-25 November 2026 (Europe/Madrid)**. It combines the four fixes from PR #26 and
-the lost-final-reply change from PR #27; see the
+The current release is **`0.1.1-alpha.9` — published on 18 December 2026**;
+see its [scope](ALPHA_READINESS.md#alpha9-release-scope-and-verification) and
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9).
+The last source-only prerelease, `0.1.1-alpha.6` (25 November 2026), combined
+the four fixes from PR #26 and the lost-final-reply change from PR #27; see its
 [release scope](ALPHA_READINESS.md#alpha6-release-scope-and-verification).
 Its [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.6)
 record the immutable source commit, exact-commit CI, fresh tagged-source
 Docker and native installation, both lost-reply restart controls, and anonymous
 release/source-access verification.
-Distribution is source plus a Dockerfile for local builds using Docker's
-defaults; Docker image publication is disabled.
+Releases publish a GHCR image and the npm client; see
+[distribution scope](#distribution-scope).
 
-The README quickstart now builds the verified alpha.6 tag. The immutable tagged
-docs retain the preparation-time candidate wording and alpha.5 pin; this later
-completion record on main does not move that tag. The earlier
-[alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
+The README quickstart pins the image of the latest published release; step 5
+of the [release sequence](#release-sequence) moves the pin after each release.
+The immutable alpha.6 tag's docs retain the preparation-time candidate wording
+and alpha.5 pin; this later completion record on main does not move that tag.
+The earlier [alpha.4 release](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.4)
 remains available unchanged; its source does not include `/metadata`.
 
 ## Distribution scope
 
-Ship a GitHub source release containing the Rust application, lockfile, Dockerfile,
-tests, and documentation. Users build their own image with `docker build` using
-their machine's Docker defaults; installation commands do not override the
-platform. Linux AMD64 and ARM64 containers are tested. Use Docker Engine on
-Linux or Docker Desktop in Linux-container mode on macOS and Windows. A native
-Rust build requires Rust 1.94 or newer.
+Each GitHub release ships the source and Dockerfile, a multi-architecture image
+at `ghcr.io/givtaj/sleepapi`, and the `@sleepapi/client` npm package. Publishing
+the release on GitHub starts both publication workflows. Neither runs from a
+tag alone, and both refuse a release whose commit lacks a successful main CI run
+with all four required jobs.
 
-Linux CI builds and tests containers without publishing them. There is no
-container-registry publication workflow; source releases do not publish images.
-Prebuilt registry images, native binary downloads,
-crates.io publication, and native macOS/Windows CI remain outside this track.
+[`container-images.yml`](../.github/workflows/container-images.yml) builds the
+exact release commit natively on Linux AMD64 and ARM64, runs the Docker smoke
+test on each image before pushing, publishes the version tag as one index, then
+pulls it anonymously on both architectures and smokes it again. It never
+rewrites an existing version tag. `latest` moves only when the release is the
+newest published version, so rebuilding an older tag cannot move it back.
 
-Previously published alpha.4 source and image evidence remains historical.
-Removing the publication workflow here does not change old tags, their files,
-or existing registry artifacts. Do not republish an old tag to apply this policy.
+[`npm-client.yml`](../.github/workflows/npm-client.yml) tests the client at the
+release commit and publishes it with npm trusted publishing and provenance. The
+client version must equal the `Cargo.toml` version, so bump both when preparing
+a release. Rebuilding an older tag publishes under the `backfill` dist-tag
+rather than `latest`.
+
+Native binary downloads, crates.io publication of the server, and native
+macOS/Windows CI remain outside this track. The separate test library in
+`crates/sleepapi` is published on crates.io as [`sleepapi`](https://crates.io/crates/sleepapi)
+from `sleepapi-v*` tags; see its [README](../crates/sleepapi/README.md#releasing). A native Rust build requires Rust 1.94 or newer.
+
+### One-time registry setup
+
+Do these once, before the first release that uses the workflows.
+
+- **GHCR:** the `givtaj/sleepapi` package is already public from alpha.4. The
+  workflow fails before publishing a version if staging images are not
+  anonymously readable. Releases have published an image since alpha.7.
+  Alpha.5 and alpha.6 have none, and they lack the email routes the README
+  quickstart uses. To publish an existing release later, dispatch
+  `Container images` from main with its tag.
+- **npm:** create the `sleepapi` npm organization so the `@sleepapi` scope
+  exists. npm cannot configure a trusted publisher for a package that does not
+  exist yet, so publish the first client version by hand from a release checkout
+  (`npm publish --access public --provenance=false` in `packages/client`; npm
+  can only generate provenance inside a supported CI runner). Then, in the package's
+  settings on npmjs.com, add a trusted publisher: GitHub Actions, repository
+  `givtaj/sleepapi`, workflow `npm-client.yml`. Later releases need no token.
 
 ## Release evidence
 
@@ -41,7 +70,7 @@ The published `v0.1.1-alpha.6` annotated tag resolves to
 [`0085226a91eb5f5a989de7377bb0e3e35a21d439`](https://github.com/givtaj/sleepapi/commit/0085226a91eb5f5a989de7377bb0e3e35a21d439).
 All four jobs passed in [main CI run 45592959784](https://github.com/givtaj/sleepapi/actions/runs/45592959784):
 100 Rust tests on each toolchain, 43 Python tests on stable, and native Linux
-AMD64/ARM64 Docker checks. [Fresh tagged-source verification](release-evidence/2026-11-25-alpha6/README.md)
+AMD64/ARM64 Docker checks. [Fresh tagged-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md)
 passed a default-platform Linux ARM64 Docker build and smoke, retry/reset/replay,
 and a native macOS ARM64 install with both lost-reply restart controls. Anonymous
 release/API/TAR/ZIP access and final release-note readback passed. All 565 tracked
@@ -56,7 +85,7 @@ All four jobs passed in
 [main CI run 44051798111](https://github.com/givtaj/sleepapi/actions/runs/44051798111)
 on that exact commit: Rust stable, Rust 1.94.0, native Linux AMD64 Docker and
 native Linux ARM64 Docker.
-[Fresh tagged-source verification](release-evidence/2026-11-17-alpha5/README.md)
+[Fresh tagged-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-17-alpha5/README.md)
 passed using Docker's default Linux ARM64 platform on macOS ARM64, including
 metadata, HTTP, fixtures, faults, retry/reset/replay and shutdown. The GitHub
 prerelease and tagged-source archives were verified without authentication.
@@ -80,7 +109,7 @@ integration records as
 [`de5627693c1ac24372bf209110d9acd2c11d1585`](https://github.com/givtaj/sleepapi/commit/de5627693c1ac24372bf209110d9acd2c11d1585).
 All four jobs passed in its
 [main CI run 42823594104](https://github.com/givtaj/sleepapi/actions/runs/42823594104).
-The [10 November clean-source verification](release-evidence/2026-11-10-alpha5/README.md)
+The [10 November clean-source verification](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-10-alpha5/README.md)
 downloaded that commit anonymously, matched all 551 source files, built with
 `--pull --no-cache` using Docker's default Linux ARM64 platform, and passed
 metadata, HTTP, recovery/replay, fixtures, transport faults and shutdown checks.
@@ -120,7 +149,9 @@ also cover preset definitions, validation, concurrency, cancellation, and parkin
 through early wakes. These checks are functional verification, not a throughput
 benchmark or proof of production-scale capacity. For alpha.5 and later, pass `--metadata`
 to also check metadata and the capability client. Omit that flag for alpha.4,
-whose `/metadata` route returns `404`. Verify the image built from a fresh
+whose `/metadata` route returns `404`. For releases after alpha.7, also pass
+`--healthcheck` to require the image's Docker health check. Without that flag,
+an image that defines a health check must still report healthy. Verify the image built from a fresh
 tagged-source checkout before announcing the source release.
 
 Use this checklist for each release and include the final results in its notes:
@@ -142,7 +173,7 @@ Use this checklist for each release and include the final results in its notes:
 1. **Prepare and review one candidate.** Choose a new, unused version and match
    `Cargo.toml` and the root package in `Cargo.lock`. Keep its changelog entry
    marked unreleased until publication is scheduled. Update candidate scope and
-   readiness, while retaining the currently published source tag in the quickstart.
+   readiness, while retaining the currently published release in the quickstart.
    Open a PR and require review plus passing CI on its exact head. This is the
    stopping point for candidate preparation; it does not merge or publish.
 
@@ -178,7 +209,7 @@ Use this checklist for each release and include the final results in its notes:
 
    ```sh
    docker build -t sleepapi:dev .
-   python3 scripts/docker-smoke.py sleepapi:dev --metadata
+   python3 scripts/docker-smoke.py sleepapi:dev --metadata --healthcheck
    ```
 
    Confirm `GET /health` returns `{"status":"ok"}` and a POST simulation waits
@@ -197,9 +228,11 @@ Use this checklist for each release and include the final results in its notes:
 5. **Publish the approved GitHub prerelease using the tested tag.** Use the tag as
    the title, enable the prerelease flag, summarize the changes and limits, and link the
    README's Docker instructions. [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
-   Publish source and the Dockerfile, with no registry image. After verifying
-   signed-out release/source access and the fresh source-build installation,
-   update the quickstart's pinned source tag to the new version.
+   Publishing the release starts `container-images.yml` and `npm-client.yml`.
+   After both succeed and the image pulls anonymously, update the quickstart to
+   the new version, along with every other pinned image tag:
+   `git grep -n 'ghcr.io/givtaj/sleepapi:[0-9]'` lists them, including
+   `compose.yaml`.
 
 6. **Record completion.** Put the released commit, successful CI run, release URL,
    and fresh-install result in the GitHub prerelease notes linked from the
@@ -245,9 +278,9 @@ server clears its process-local runs and receipts. Missing or evicted receipts
 leave acceptance unknown. This control verifies simulated acceptance, not
 completion by a real provider. Docker smoke does not replace this native gate.
 
-The [candidate comparison](release-evidence/2026-11-23-lost-reply/README.md)
+The [candidate comparison](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-23-lost-reply/README.md)
 passed on macOS ARM64 against published alpha.5. The
-[alpha.6 tagged installation](release-evidence/2026-11-25-alpha6/README.md)
+[alpha.6 tagged installation](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md)
 subsequently passed both native installed controls. Each future tag containing
 this feature needs a fresh installation report for its own revision.
 
@@ -266,7 +299,7 @@ python3 scripts/alpha-smoke.py --binary target/release/sleepapi
 python3 examples/retry-client.py --binary target/release/sleepapi
 cargo package --locked
 docker build -t sleepapi:ci .
-python3 scripts/docker-smoke.py sleepapi:ci --metadata
+python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
 ```
 
 `cargo package` checks source packaging; it does not publish to crates.io. Run it
@@ -286,7 +319,7 @@ GitHub prerelease notes and fill every field from actual results:
 - Fresh tagged native install, binary SHA-256, both lost-reply restart controls and owned-resource cleanup: pending for tags shipping `accept_then_drop`.
 - Signed-out release and source-archive verification: pending.
 - Metadata-enabled smoke and capability-client results on the locally built image: pending.
-- Distribution: source plus Dockerfile; Windows remains unverified.
+- Distribution: source plus Dockerfile, the GHCR image and the `@sleepapi/client` npm package; Windows remains unverified.
 
 A green PR run makes the candidate reviewable. After merging, require a green
 `main` run for the resulting commit before tagging. Any subsequent source,

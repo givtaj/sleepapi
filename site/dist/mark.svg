@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48" fill="none">
+  <title>SleepAPI</title>
+  <path fill="#ff9a61" d="M3 19C2 10 6 5 13 5Q18.6 5 21.3 10H26.7Q29.4 5 35 5C42 5 46 10 45 19L27 28.7Q24 30.3 21 28.7Z"/>
+  <path stroke="#140c09" stroke-width="3.7" stroke-linecap="round" d="M8.8 15C10.7 18 15.3 18 17.2 15M30.8 15C32.7 18 37.3 18 39.2 15"/>
+  <path fill="#ff7239" d="M2 23L19.5 32.5Q24 35 28.5 32.5L46 23C51 40 39 42 24 42S-3 40 2 23Z"/>
+</svg>

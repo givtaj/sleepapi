@@ -14,9 +14,9 @@ refer to the repository root. To check a running native server, use
 | --- | --- | --- |
 | Rust process, with no server | Link the `sleepapi-sim` crate and inject a `MessageRun` | Typed sends, configured replies, captures and logical lost replies |
 | Node, TypeScript or Rust backend | Start the native binary or build the Dockerfile and use the HTTP SDK | Real HTTP/1.1 behavior, including missing headers and truncated bodies |
-| Browser or Node without a service | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
-| Application calling a WASI HTTP host | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
-| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's single-recipient plain-text send request and response parsing |
+| Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
+| Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
+| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's real send request, including HTML, several recipients and media, and response parsing |
 
 ## Embed the library in a Rust app
 
@@ -78,16 +78,11 @@ to send again.
 Start the server in one terminal.
 
 ```sh
-cargo run --locked --bin sleepapi
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
 
-This requires Rust 1.94 or later. Leave the server running on
-`http://127.0.0.1:3000`. To start it with Docker, use the following commands.
-
-```sh
-docker build -t sleepapi:local .
-docker run --rm --name sleepapi-messaging -p 127.0.0.1:3000:3000 sleepapi:local
-```
+Leave the server running on `http://127.0.0.1:3000`. To run the current source
+instead, use `cargo run --locked --bin sleepapi` with Rust 1.94 or later.
 
 ### Node.js demo and retry test
 
@@ -266,6 +261,10 @@ node --test examples/messaging-js/separate-worker.test.mjs
 
 ## Run in a browser or WASI host
 
+> **Frozen.** The WebAssembly build, WASI component and playground keep working
+> and stay tested, but get no new features for now. New messaging features land
+> in the native server first. See [Project status](../README.md#project-status).
+
 Build the embedded module once, then serve these files from the repository root.
 
 ```sh
@@ -298,8 +297,8 @@ sequence in admission order. Separate runs isolate independent workers.
 
 | Operation | Request or result |
 | --- | --- |
-| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}` |
-| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}` |
+| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}`. `text` or `html` is required. `to`, `cc`, `bcc` and `reply_to` take one address or a list of up to 50 |
+| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}`. `text` or a `media_urls` list is required |
 | `GET /runs/{id}/messages` | `{"run_id":"run-1","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
 | `GET /runs/{id}/receipts` | Server-side result for each recent attempt, including the injection stage and simulated acceptance where applicable |
 | `POST /runs/{id}/reset` | Supply the current generation, then use the returned generation. Reset clears captures and receipts |

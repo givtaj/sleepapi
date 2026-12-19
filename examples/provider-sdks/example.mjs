@@ -47,10 +47,10 @@ await connect(base).withRun({
   assert.deepEqual(emailAttempts.map(({ status }) => status), [429, 200]);
   assert.deepEqual(smsAttempts.map(({ status }) => status), [400, 201]);
   for (const attempt of emailAttempts) {
-    assert.deepEqual(attempt.message, { to: email.to, subject: email.subject, text: email.text });
+    assert.deepEqual(attempt.message, email);
   }
   for (const attempt of smsAttempts) {
-    assert.deepEqual(attempt.message, { to: sms.to, text: sms.body });
+    assert.deepEqual(attempt.message, { from: sms.from, to: sms.to, text: sms.body });
   }
 });
 

@@ -14,9 +14,10 @@ From **`v0.1.1-alpha.4`**, steps support optional `fixture` and `fault` fields. 
 contract and limits; alpha.3 supports only the original JSON steps.
 
 Runs are volatile, process-local state. Restarting SleepAPI loses every run and
-receipt. Run identifiers are server-generated identifiers, not secrets or
-credentials. SleepAPI has no authentication: keep it on a trusted local interface.
-A run must be used with the same server process that created it.
+receipt. To have the same runs ready after every start, with IDs you choose,
+[load them from a file](#load-runs-from-a-file-at-startup). Run identifiers are
+not secrets or credentials. SleepAPI has no authentication: keep it on a trusted
+local interface. A run must be used with the same server process that created it.
 
 ## Create a run
 
@@ -44,8 +45,8 @@ Creation, inspection, and reset return the same summary fields:
 | `generation` | Current generation, starting at 1 |
 | `attempts_started` | Lifetime admitted attempts across all generations |
 | `generation_attempts` | Admitted attempts in the current generation |
-| `ttl_ms` | Lifetime selected at creation |
-| `expires_in_ms` | Remaining lifetime at the snapshot, rounded down to milliseconds |
+| `ttl_ms` | Lifetime selected at creation; `null` for a run from a runs file that sets no `ttl_ms` |
+| `expires_in_ms` | Remaining lifetime at the snapshot, rounded down to milliseconds; `null` when the run does not expire |
 | `sequence` | Fully resolved steps, including default delay and method |
 | `retained_receipts` | Number of currently retained receipts |
 
@@ -95,6 +96,35 @@ The sequence is finite. A fourth attempt against the three-step example receives
 a structured `409` API error; it does not silently repeat the final success.
 Create a new run or reset the existing one to exercise the sequence again.
 
+## Point an unmodified client at a run
+
+Current source also serves each run under a base URL that any HTTP client can
+use without a request body. Configure the client's base URL as:
+
+```text
+http://127.0.0.1:3000/runs/{run_id}/http/{generation}
+```
+
+Every `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` to that URL, or to any
+path below it, is one attempt. SleepAPI ignores the client's own path, query,
+headers and body, so a client that calls `{base}/v1/orders?id=7` gets the same
+step it would get from `/attempts`. Browser preflight (`OPTIONS`) requests are
+not attempts.
+
+The generation in the path works like the one in an `/attempts` body: after a
+reset, a request to the old generation receives `409` and consumes nothing. To
+keep one base URL across resets, for example in an environment variable read
+once at startup, use `latest` instead of a number. A `latest` request always
+uses the generation that is current when it is admitted.
+
+```sh
+BASE="http://127.0.0.1:3000/runs/${RUN_ID}/http/latest"
+curl -i -sS "$BASE/v1/orders?id=7" -X POST -H 'Content-Type: application/json' -d '{"item":1}'
+```
+
+Check for the `run_base_url` capability in [`/metadata`](server-metadata.md)
+before relying on this route.
+
 ## Inspect and reset
 
 ```sh
@@ -128,6 +158,93 @@ even if another caller has reset it. It does not cancel admitted work. A late re
 lookup behavior as absent runs: `404`. Expiry is enforced using a monotonic
 clock on run operations and attempt cleanup; expired entries are pruned before
 new runs compete for capacity. There is no independent background sweeper.
+
+## Load runs from a file at startup
+
+Runs files work from alpha.9 on. A server that supports them reports
+`runs_file: true` in [`/metadata`](server-metadata.md).
+
+For checks you repeat often, list the runs in a JSON file and set
+`SLEEPAPI_RUNS_FILE` to its path. SleepAPI creates them at startup, before it
+starts listening, with the IDs you choose, so your test configuration can hold
+fixed URLs such as `http://127.0.0.1:3000/runs/payments-flaky/http/latest`.
+
+```json
+{
+  "runs": [
+    {
+      "run_id": "payments-flaky",
+      "sequence": [
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 503, "duration_ms": 200 },
+        { "status_code": 200, "duration_ms": 50 }
+      ]
+    }
+  ]
+}
+```
+
+Each entry in `runs` is the body you would send to `POST /runs`, plus a `run_id`:
+
+| Field | Rule |
+| --- | --- |
+| `run_id` | Required. 1 to 64 letters, digits, `-`, `_` or `.`, starting with a letter or digit. Unique within the file. `run-` followed by a number is left for runs created with `POST /runs` |
+| `sequence` | Required. Validated as in `POST /runs`, including fixtures, faults and `SLEEPAPI_MAX_DURATION_MS` |
+| `ttl_ms` | Optional. Omitted, the run lasts until it is deleted or SleepAPI stops, and its summary shows `ttl_ms` and `expires_in_ms` as `null`. Set, the run expires that many milliseconds (1 to 3,600,000) after startup |
+
+The file holds at most 64 runs and 1 MiB, and unknown fields are rejected. It
+is read once at startup; restart SleepAPI to pick up changes. A runs file run
+otherwise behaves like any other run: it starts at generation 1, has the same
+1,024-attempt lifetime budget and 32 receipts, and counts toward the limit of
+64 stored runs. Deleting one removes it until the next start.
+
+Any problem with the file stops startup with exit status 1 and one line on
+standard error that names the entry and step:
+
+```text
+sleepapi: invalid SLEEPAPI_RUNS_FILE /etc/sleepapi/runs.json: runs[0] "payments-flaky": sequence[2]: duration_ms must be in 0..=30000
+```
+
+When the runs are created, the log shows
+`created prepared runs from SLEEPAPI_RUNS_FILE` with their IDs. Check one with
+`curl -fsS http://127.0.0.1:3000/runs/payments-flaky`; `404` means the server
+did not load it.
+
+### Mount the file in Docker
+
+Mount the file read-only and set the variable to its path inside the
+container. The container can stay read-only:
+
+```sh
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 --read-only \
+  -v "$PWD/runs.json:/etc/sleepapi/runs.json:ro" \
+  -e SLEEPAPI_RUNS_FILE=/etc/sleepapi/runs.json \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+```
+
+The image runs as user 65532, so the file must be readable by all users
+(`chmod 644`). If the host path does not exist, Docker creates an empty directory there and
+startup reports `Is a directory`. For Docker Compose, see the
+[prepared-runs example](../examples/prepared-runs/compose.yaml) and
+[Load prepared runs at startup](../README.md#load-prepared-runs-at-startup).
+
+### Repeat a check
+
+Only the run definitions come from the file. Attempts, receipts, captured
+messages and resets stay in memory, and `persistent_runs` stays `false`. To
+start a run's sequence again between checks, reset it:
+
+```sh
+RUN=http://127.0.0.1:3000/runs/payments-flaky
+GENERATION=$(curl -fsS "$RUN" | jq -er '.generation')
+curl -fsS "$RUN/reset" -H 'Content-Type: application/json' \
+  -d "{\"generation\":$GENERATION}"
+```
+
+Clients configured with `/http/latest` or `/providers/latest/...` follow the
+reset without a URL change. `/attempts`, `/email` and `/sms` need the new
+generation in their body. To start every run from the file again, with a fresh
+attempt budget, restart SleepAPI, for example `docker compose restart sleepapi`.
 
 ## Concurrent attempts and cancellation
 
@@ -185,7 +302,7 @@ snapshot before cleanup if a test needs to retain it externally.
 
 | Bound | Limit and behavior |
 | --- | --- |
-| Stored live runs | 64 per server process; expired runs are pruned before applying the limit; full capacity rejects creation with `429` |
+| Stored live runs | 64 per server process, including runs from a runs file; expired runs are pruned before applying the limit; full capacity rejects creation with `429` |
 | Sequence | 1–64 steps; empty or oversized sequences are rejected |
 | Lifetime admitted attempts | 1,024 per run across all generations; reset does not replenish this budget; further attempts return `409` |
 | Retained receipts | Most recent 32 admitted attempts per run; older records are evicted |

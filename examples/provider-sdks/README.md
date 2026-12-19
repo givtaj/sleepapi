@@ -2,11 +2,15 @@
 
 This example runs the official Node clients against a local SleepAPI server. Resend posts JSON and Twilio posts form data. The test scripts a failure and success for each channel, submits the messages, and checks the four payloads SleepAPI captured.
 
-Start the server from the repository root.
+Start the server with Docker.
 
 ```sh
-cargo run --locked --bin sleepapi
+docker run --rm --name sleepapi \
+  -p 127.0.0.1:3000:3000 \
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
 ```
+
+Wait for `sleepapi listening`. To run from source instead, use `cargo run --locked --bin sleepapi` from the repository root.
 
 In another terminal, install the pinned clients and run the test.
 
@@ -26,4 +30,4 @@ const messaging = twilio(accountSid, "synthetic-token", { region: "", edge: "" }
 messaging.api.baseUrl = run.providerBaseUrl("twilio")
 ```
 
-For Resend, supply `from`, one `to` address, `subject`, and `text`. For Twilio, supply `from`, `to`, and `body`. Each adapter checks the sender and captures the recipient and text, plus the subject for email. Set each step’s JSON `body` to the fields your SDK reads, such as a Resend `id` or Twilio `sid` and `status`. A step without a fixture returns the standard SleepAPI simulation response.
+Send the same payload your application sends. For Resend, `from`, `to`, `subject`, and `text` or `html` are required; SleepAPI captures the sender, recipients (`to`, `cc`, `bcc`, `reply_to`), subject, text and HTML. Headers, attachments, tags and other Resend fields are accepted and ignored. For Twilio, `To`, a sender (`From` or `MessagingServiceSid`), and `Body`, `MediaUrl` or `ContentSid` are required; SleepAPI captures the sender (`from` or `messaging_service_sid`), recipient, body, media URLs and `content_sid`, and ignores other parameters such as `StatusCallback`. Provider requests can be up to 256 KiB. Set each step’s JSON `body` to the fields your SDK reads, such as a Resend `id` or Twilio `sid` and `status`. A step without a fixture returns the standard SleepAPI simulation response.

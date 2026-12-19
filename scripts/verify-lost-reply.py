@@ -2,6 +2,8 @@
 """Verify how a synthetic worker recovers from a lost provider reply.
 
 Pass both comparison binaries, or verify an installed executable on its own.
+An installed or candidate binary also runs a naive worker that resends after
+any missing reply without reading the receipt, to show the duplicate it causes.
 The worker is a separate process in each phase. Raw HTTP/1.1 reads count status
 line, header, and body bytes together. All endpoints are owned loopback servers.
 """
@@ -118,7 +120,11 @@ def accepted_before_loss(receipt, run_id, generation, attempt, proxy_record):
 
 
 def worker(phase, port, run_id, generation, state_path, proxy_record):
-    """Persist ambiguous intent in one process and reconcile it after restart."""
+    """Persist ambiguous intent in one process and reconcile it after restart.
+
+    The restart-naive phase skips the receipt and resends, as a worker without
+    reconciliation would.
+    """
     state_path = Path(state_path)
     proxy_record = Path(proxy_record) if proxy_record else None
     intent = {"intent_id": SYNTHETIC_INTENT, "run_id": run_id, "generation": generation,
@@ -136,7 +142,13 @@ def worker(phase, port, run_id, generation, state_path, proxy_record):
     polls = []
     for number in range(1, POLLS + 1):
         poll = {"number": number, "decision": "already_resolved"}
-        if stored["status"] == "ambiguous":
+        if stored["status"] == "ambiguous" and phase == "restart-naive":
+            poll["decision"] = "resend_without_checking"
+            poll["send"] = observe(port, request)
+            require(poll["send"]["http_status"] == 200, "resend did not return a complete 200")
+            stored["status"] = "resolved"
+            state_path.write_text(json.dumps(stored), encoding="utf-8")
+        elif stored["status"] == "ambiguous":
             snapshot = management((HOST, port), "GET", f"/runs/{run_id}/receipts")
             receipt = matching_receipt(snapshot, run_id, generation, stored["attempt"])
             accepted, source = accepted_before_loss(
@@ -190,7 +202,7 @@ def swallow_reply(listener, upstream_port, expected, run_id, generation, record_
         return record
 
 
-def run_case(address, directory, name, fault, explicit_acceptance, expect_retry):
+def run_case(address, directory, name, fault, explicit_acceptance, expect_retry, naive=False):
     step = {"status_code": 200, "duration_ms": 0}
     first = dict(step)
     if fault is None:
@@ -236,9 +248,11 @@ def run_case(address, directory, name, fault, explicit_acceptance, expect_retry)
         result["receipts_before_restart"] = before
         result["worker_state_before_restart"] = json.loads(state.read_text(encoding="utf-8"))
 
-        restarted = launch_worker("restart", address[1], run_id, generation, state, proxy_record)
+        restarted = launch_worker("restart-naive" if naive else "restart",
+                                  address[1], run_id, generation, state, proxy_record)
         require(restarted["pid"] != result["initial_worker"]["pid"], "worker process did not restart")
-        decisions = ["retry" if expect_retry else "deduplicate"] + ["already_resolved"] * (POLLS - 1)
+        first_decision = "resend_without_checking" if naive else "retry" if expect_retry else "deduplicate"
+        decisions = [first_decision] + ["already_resolved"] * (POLLS - 1)
         require([poll["decision"] for poll in restarted["polls"]] == decisions,
                 "post-restart worker decisions differ")
         require(sum("send" in poll for poll in restarted["polls"]) == int(expect_retry),
@@ -294,6 +308,8 @@ def verify_binary(binary, directory, role, result):
             require(capabilities.get("accept_then_drop") is True, f"{role} lacks accept_then_drop")
             cases.append(run_case(address, directory, f"{role}_plain_drop", "connection_drop", False, True))
             cases.append(run_case(address, directory, f"{role}_accept_then_drop", "accept_then_drop", True, False))
+            cases.append(run_case(address, directory, f"{role}_naive_accept_then_drop",
+                                  "accept_then_drop", True, True, naive=True))
     result["owned_server_exit_code"] = 0
 
 

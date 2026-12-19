@@ -1,0 +1,98 @@
+name: npm client
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Published release tag whose client to publish (for example v0.1.1-alpha.7)
+        required: true
+        type: string
+  pull_request:
+    paths:
+      - '.github/workflows/npm-client.yml'
+      - 'scripts/container-release.py'
+      - 'packages/client/**'
+      - 'Cargo.toml'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: npm-client-${{ github.event_name == 'pull_request' && github.event.pull_request.number || 'publish' }}
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    name: Test and publish @sleepapi/client
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      # npm trusted publishing: exchanges a GitHub OIDC token for a one-time
+      # publish credential and attaches provenance. No npm token is stored.
+      id-token: write
+    steps:
+      - name: Check out publication tooling
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Resolve release and require successful source CI
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/container-release.py prepare
+      - name: Check out exact client source
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          ref: ${{ steps.release.outputs.source_sha }}
+          path: source
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '24'
+          registry-url: 'https://registry.npmjs.org'
+          package-manager-cache: false
+      - name: Require npm with trusted publishing support
+        run: |
+          node -e '
+            const [a, b, c] = process.argv[1].split(".").map(Number);
+            if (a < 11 || (a === 11 && (b < 5 || (b === 5 && c < 1)))) {
+              console.error(`npm ${process.argv[1]} is older than 11.5.1, which trusted publishing needs`);
+              process.exit(1);
+            }' "$(npm --version)"
+      - name: Keep the client version in lockstep with the server
+        env:
+          VERSION: ${{ steps.release.outputs.version }}
+        run: |
+          python3 - <<'PY'
+          import json, os, pathlib
+          package = json.loads(pathlib.Path('source/packages/client/package.json').read_text())
+          assert package['name'] == '@sleepapi/client', package['name']
+          assert package['version'] == os.environ['VERSION'], f"package.json {package['version']} != release {os.environ['VERSION']}"
+          assert not package.get('private'), 'packages/client is private at this source revision'
+          PY
+      - name: Test the client
+        run: npm --prefix source/packages/client test
+      - name: Choose the npm dist-tag
+        id: tag
+        if: steps.release.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 scripts/container-release.py dist-tag --version "${{ steps.release.outputs.version }}"
+      - name: Show the package contents without publishing
+        if: steps.release.outputs.publish != 'true'
+        working-directory: source/packages/client
+        run: npm publish --dry-run --tag ci
+      - name: Publish with provenance
+        if: steps.release.outputs.publish == 'true'
+        working-directory: source/packages/client
+        env:
+          DIST_TAG: ${{ steps.tag.outputs.tag }}
+        run: |
+          npm publish --access public --provenance --tag "$DIST_TAG"
+          printf 'Published `@sleepapi/client@%s` with dist-tag `%s`.\n' \
+            "${{ steps.release.outputs.version }}" "$DIST_TAG" >> "$GITHUB_STEP_SUMMARY"

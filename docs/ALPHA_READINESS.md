@@ -1,9 +1,57 @@
 # SleepAPI alpha readiness
 
-Assessment date: **2026-11-25 (Europe/Madrid)**. Current source prerelease:
-**`0.1.1-alpha.6` — published on 25 November 2026**.
-Distribution remains source plus a Dockerfile for local builds using Docker's
-defaults. Docker image publication remains disabled.
+Current release: **`0.1.1-alpha.9` — published on 18 December 2026**, as a
+prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
+`@sleepapi/client` npm package, and source.
+
+## Alpha.9 release scope and verification
+
+Alpha.9 loads prepared runs from a file at startup (`SLEEPAPI_RUNS_FILE`),
+accepts `latest` as the generation on the Resend and Twilio routes, and prints
+startup errors as one line; see the [changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`e2a4e9d4f2f82618c4cc983dbed160579263d05e`](https://github.com/givtaj/sleepapi/commit/e2a4e9d4f2f82618c4cc983dbed160579263d05e).
+[Main CI run 50304952962](https://github.com/givtaj/sleepapi/actions/runs/50304952962)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/50311107161) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/50311107159) release
+workflows succeeded. A fresh clone of the tag passed the Docker build and smoke
+and both native lost-reply restart controls on macOS ARM64; the
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9)
+record the results.
+
+## Alpha.8 release scope and verification
+
+Alpha.8 adds the image's Docker health check (`sleepapi healthcheck`), exits
+with status 64 on unknown arguments, and adds `compose.yaml`; see the
+[changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`d02faae94db26c4648e6147a0b17d39cbb618e46`](https://github.com/givtaj/sleepapi/commit/d02faae94db26c4648e6147a0b17d39cbb618e46).
+[Main CI run 48388649684](https://github.com/givtaj/sleepapi/actions/runs/48388649684)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/48402789203) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/48402789306) release
+workflows succeeded.
+
+## Alpha.7 release scope and verification
+
+Alpha.7 adds the email and SMS run routes, the Resend- and Twilio-shaped provider
+routes, and the `/runs/{run_id}/http/{generation}` base URL for unmodified
+clients; see the [changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`4d8dc13e983a4ed2fb0042cb8797aef74af271d5`](https://github.com/givtaj/sleepapi/commit/4d8dc13e983a4ed2fb0042cb8797aef74af271d5).
+[Main CI run 47891805717](https://github.com/givtaj/sleepapi/actions/runs/47891805717)
+passed all five jobs on that commit. The image workflow builds and smoke-tests
+the exact commit on both architectures before pushing, then pulls the image
+anonymously and smoke-tests it again. Windows hosts and native macOS or Windows
+binaries are not tested or published. The alpha.6 tagged-installation lost-reply
+controls below were not repeated for alpha.7.
+
+The sections below are the alpha.6 assessment of **2026-11-25 (Europe/Madrid)**
+and earlier history. They apply only to their recorded versions.
 
 ## Alpha.6 release scope and verification
 
@@ -28,7 +76,7 @@ The annotated tag resolves to
 passed all four jobs: **100 Rust tests on each toolchain and 43 Python tests on
 stable**, plus both native Linux Docker architectures. Review, fresh tagged-source
 Docker and native installation, and anonymous release/TAR/ZIP access all passed;
-see the [release evidence](release-evidence/2026-11-25-alpha6/README.md).
+see the [release evidence](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md).
 
 Both installed controls passed with the same SleepAPI process running while each
 synthetic worker restarted. A direct HTTP/1.1 request without `Expect: 100-continue`
@@ -61,7 +109,7 @@ Its immutable tag resolves to
 [`f10bd4c9551f4617f68e9ba7aa08385e178dff6a`](https://github.com/givtaj/sleepapi/commit/f10bd4c9551f4617f68e9ba7aa08385e178dff6a),
 with all four jobs passing in
 [main CI run 44051798111](https://github.com/givtaj/sleepapi/actions/runs/44051798111).
-[Fresh tagged-source installation and public access](release-evidence/2026-11-17-alpha5/README.md)
+[Fresh tagged-source installation and public access](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-17-alpha5/README.md)
 passed; full release identity and platform limits are in the
 [prerelease notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.5).
 
@@ -79,7 +127,7 @@ Documentation reconciliation in
 [PR #21](https://github.com/givtaj/sleepapi/pull/21) merged as
 `de5627693c1ac24372bf209110d9acd2c11d1585`, with all four jobs passing in
 [main CI run 42823594104](https://github.com/givtaj/sleepapi/actions/runs/42823594104).
-Its [clean-source installation](release-evidence/2026-11-10-alpha5/README.md)
+Its [clean-source installation](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-10-alpha5/README.md)
 also passed: anonymous commit-addressed source, all 551 files matched, a fresh
 Linux ARM64 build, metadata, HTTP/recovery/replay, fixtures, faults and shutdown.
 No runtime or packaging blocker was found in those scoped checks.
@@ -151,11 +199,11 @@ historical release evidence below covers its original 58-test source only.
 
 The 64-slot default is an admission limit, not a load-tested capacity guarantee.
 Larger configurable limits remain experimental. The
-[October 29 resource baseline](benchmark-results/2026-10-29-linux-arm64/README.md)
+[October 29 resource baseline](https://github.com/givtaj/sleepapi/blob/evidence/docs/benchmark-results/2026-10-29-linux-arm64/README.md)
 measures all four methods at concurrency 1, 16, and 64 on source `f686bad` in a
 Linux ARM64 Docker Desktop VM, with separate overload/cancellation observations.
 Its fixed 100-ms delay limits throughput and does not establish maximum capacity.
-The [October 4 benchmarks](benchmark-results/2026-10-04-followup/README.md) remain
+The [October 4 benchmarks](https://github.com/givtaj/sleepapi/blob/evidence/docs/benchmark-results/2026-10-04-followup/README.md) remain
 historical evidence on their recorded source and host.
 
 ## Release thresholds
@@ -170,14 +218,14 @@ not green. Fixes create a new candidate; do not relax a threshold to pass a run.
 | Wait and lifecycle correctness | No early response; capacity returns structured `429` when full and recovers; dropped async work releases capacity; started blocking work retains it; graceful exit `0`, deadline/second-signal exit `2` | Rust API/wait/process tests and Docker smoke; existing process tests use a 3-second observation timeout |
 | Recovery runs | Deterministic reservation order; rejected attempts consume no step; finite sequence exhaustion and stale generations reject; reset preserves lifetime budget and TTL; late completions cannot recreate cleared state | `tests/runs.rs` and recovery-inclusive Docker HTTP smoke |
 | Fixtures and faults | Exact fixture bytes and allowed headers; no-header drop; byte-exact truncated prefix with incomplete declared length; rejected inputs consume no state; fault bodies retain capacity; late injection cannot restore cleared receipts | `tests/fixtures.rs`, `tests/transport.rs`, `tests/fault_lifecycle.rs`, transport unit tests and Docker client checks |
-| Lost final replies | Fresh tagged native install; zero-byte final-reply loss, distinct worker PIDs, correlated run/generation/attempt receipts; plain drop retries once, accepted drop suppresses another send through three polls; owned runs and server cleaned up | PASS on alpha.6's fresh tagged macOS ARM64 install; [both control receipts](release-evidence/2026-11-25-alpha6/lost-reply.json) |
+| Lost final replies | Fresh tagged native install; zero-byte final-reply loss, distinct worker PIDs, correlated run/generation/attempt receipts; plain drop retries once, accepted drop suppresses another send through three polls; owned runs and server cleaned up | PASS on alpha.6's fresh tagged macOS ARM64 install; [both control receipts](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/lost-reply.json) |
 | Blocked stdout | 2,048 requests progress with stdout saturated; logger teardown and incomplete-body shutdown terminate within 1 second with 150-ms grace; second signal terminates within 1 second during a 10-second grace | Three deterministic subprocess regressions; observation limits are test guards, not general latency promises |
 | Sampler shutdown | Both SIGINT and SIGTERM and a stop file finish within 1 second in the long-interval fixture; preserve samples and restore handlers on errors | Six Python regression tests; polling interval is at most 100 ms, excluding setup/I/O |
 | Local HTTP regression | 64 requests on each of 4 routes at concurrency 16 and 40-ms delay: 256 valid responses, zero unexpected statuses/timeouts/transport errors; per-route p95 client overhead ≤250 ms; every health probe ≤250 ms | `scripts/alpha-smoke.py`; two Tokio workers, loopback, two-second request timeout; nearest-rank p95 includes HTTP client/network overhead |
 | Admission recovery | For every method, prove capacity-one rejection during a 300-ms wait, health stays ≤250 ms while occupied, and a real simulation succeeds within 1,300 ms of the admitted attempt's launch | Separate process in alpha smoke; tests ordinary completion, while Rust tests cover cancellation semantics |
 | Retry-client example | Both three-attempt sequences recover and repeat after reset; exact fixture bytes and observed faults match; stale generations consume no step; receipts correlate; owned runs are deleted | `examples/retry-client.py --binary target/release/sleepapi` in stable CI; synthetic Python-client evidence, separate from external client acceptance |
 | Metadata and capability client | Bounded no-store response derived from enforced limits; read-only and responsive at full capacity; accurate HTTP/1.1/listener fault flags; strict boolean capabilities and supported/unsupported/unknown results; no verified-identity claim | Rust metadata regressions, Python capability-client tests, and `scripts/docker-smoke.py IMAGE --metadata` in both native Docker CI jobs; older alpha.4 must be checked without the flag |
-| Distribution | All four CI jobs pass for the final release commit; clean package builds; both native Linux container architectures pass HTTP/CORS/non-root/shutdown and metadata smoke; fresh tagged installation and anonymous release/source access pass | PASS: alpha.6 [exact-commit CI](https://github.com/givtaj/sleepapi/actions/runs/45592959784), [tagged installation and public access](release-evidence/2026-11-25-alpha6/README.md). No registry publication |
+| Distribution | All four CI jobs pass for the final release commit; clean package builds; both native Linux container architectures pass HTTP/CORS/non-root/shutdown and metadata smoke; fresh tagged installation and anonymous release/source access pass | PASS: alpha.6 [exact-commit CI](https://github.com/givtaj/sleepapi/actions/runs/45592959784), [tagged installation and public access](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-11-25-alpha6/README.md). No registry publication |
 
 The numeric latency limits are broad regression guards for the fixed smoke
 workload on the recorded host. They are not service SLOs or maximum throughput
@@ -241,7 +289,7 @@ The merged implementation and documentation baseline,
 That evidence covered recovery runs and their completed release review before
 the alpha.3 version and documentation update. It does not validate later candidates.
 
-The [alpha.1 local receipt](release-evidence/2026-10-26/README.md) remains a
+The [alpha.1 local receipt](https://github.com/givtaj/sleepapi/blob/evidence/docs/release-evidence/2026-10-26/README.md) remains a
 historical record. Alpha.3's final CI, alpha smoke, and fresh-install results
 belong to its [prerelease record](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.3),
 with their actual commit and date.
@@ -279,12 +327,11 @@ capacity remain unverified.
 
 ## Current next step
 
-Alpha.6 source publication and its required verification gates are complete.
-Use the verified source-build quickstart and collect feedback within the
-documented platform limits. Future source changes need a new version and the
-review, exact-commit CI, tagged-installation, and public-access gates in
+Alpha.7 is published. Use the README quickstart with the prebuilt image and
+collect feedback from notification-worker tests within the documented platform
+limits. Future source changes need a new version and the gates in
 [Releasing](RELEASING.md#release-sequence).
 
 Keep earlier tags and historical release evidence immutable. These synthetic
-checks do not establish customer acceptance or production capacity. Do not
-publish Docker images.
+checks do not establish customer acceptance or production capacity. Publish
+images and the npm client only through the release workflows.

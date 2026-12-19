@@ -183,6 +183,8 @@ def run_case(args, output, image, runner_image, cell, index):
                         "--network", "none", "--cpuset-cpus", args.server_cpus,
                         "--memory", "512m", "--memory-swap", "512m", "--pids-limit", "256",
                         "--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                        # Keep the image's periodic health probe out of the measured container.
+                        "--no-healthcheck",
                         "-e", "SLEEPAPI_ADDR=127.0.0.1:3000", "-e", "TOKIO_WORKER_THREADS=2",
                         "-e", "SLEEPAPI_MAX_IN_FLIGHT=" + ("64" if cell["mode"] == "load" else "1"),
                         "-e", "SLEEPAPI_SHUTDOWN_GRACE_MS=5000", "-e", "RUST_LOG=sleepapi=warn", image)

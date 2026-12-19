@@ -1,0 +1,91 @@
+use crate::{Channel, Request, Sim};
+use http_body_util::{BodyExt, Full};
+use hyper::body::{Bytes, Incoming};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper_util::rt::TokioIo;
+use std::net::SocketAddr;
+use tokio::net::TcpListener;
+use tokio::task::JoinHandle;
+
+/// A local HTTP server on `127.0.0.1` and a free port. Every request is
+/// captured in [`Sim::request`] and answered from that channel's script.
+/// A [`Reply::lost`](crate::Reply::lost) closes the connection without a reply.
+/// The server stops when this value is dropped.
+#[derive(Debug)]
+pub struct Server {
+    addr: SocketAddr,
+    task: JoinHandle<()>,
+}
+
+impl Server {
+    /// The base URL, such as `http://127.0.0.1:49152`, without a trailing slash.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+    pub fn addr(&self) -> SocketAddr {
+        self.addr
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.task.abort();
+    }
+}
+
+impl Sim {
+    /// Starts a local HTTP server for code that makes real HTTP calls.
+    /// Point the client's base URL (Slack webhook URL, SDK endpoint) at
+    /// [`Server::url`]. Must be called inside a Tokio runtime.
+    pub async fn serve(&self) -> std::io::Result<Server> {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+        let addr = listener.local_addr()?;
+        let channel = self.request();
+        let task = tokio::spawn(async move {
+            while let Ok((stream, _)) = listener.accept().await {
+                let channel = channel.clone();
+                tokio::spawn(async move {
+                    let service = service_fn(move |req| handle(channel.clone(), req));
+                    let _ = http1::Builder::new()
+                        .serve_connection(TokioIo::new(stream), service)
+                        .await;
+                });
+            }
+        });
+        Ok(Server { addr, task })
+    }
+}
+
+type BoxError = Box<dyn std::error::Error + Send + Sync>;
+
+async fn handle(
+    channel: Channel<Request>,
+    req: hyper::Request<Incoming>,
+) -> Result<hyper::Response<Full<Bytes>>, BoxError> {
+    let request = capture(req).await?;
+    // On a lost reply the error makes hyper close the connection unanswered.
+    let reply = channel.send(request).await?;
+    let mut response = hyper::Response::builder().status(reply.status);
+    for (name, value) in &reply.headers {
+        response = response.header(name, value);
+    }
+    Ok(response.body(Full::new(Bytes::from(reply.body)))?)
+}
+
+async fn capture(req: hyper::Request<Incoming>) -> Result<Request, BoxError> {
+    let (parts, body) = req.into_parts();
+    let body = body.collect().await?.to_bytes();
+    let url = parts
+        .uri
+        .path_and_query()
+        .map_or_else(|| parts.uri.path().to_owned(), |p| p.as_str().to_owned());
+    let mut request =
+        Request::new(parts.method.as_str(), url).body(String::from_utf8_lossy(&body).into_owned());
+    for (name, value) in &parts.headers {
+        if let Ok(value) = value.to_str() {
+            request = request.header(name.as_str(), value);
+        }
+    }
+    Ok(request)
+}
