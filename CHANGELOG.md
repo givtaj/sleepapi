@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.1-alpha.10 — 2026-12-19
+
+A separate worker can join a test's messaging run, and the retry-client example can print a short summary.
 
 - The retry-client example takes `--summary`, which prints each case's observed
   first-run and replay responses and the verified receipt and deleted-run counts
