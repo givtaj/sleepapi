@@ -1,8 +1,25 @@
 # SleepAPI alpha readiness
 
-Current release: **`0.1.1-alpha.9` — published on 18 December 2026**, as a
+Current release: **`0.1.1-alpha.10` — published on 19 December 2026**, as a
 prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
 `@sleepapi/client` npm package, and source.
+
+## Alpha.10 release scope and verification
+
+Alpha.10 lets a separate JS/TS or Rust worker attach to a test-owned messaging
+run, adds `--summary` to the retry-client example, and changes three things for
+existing `@sleepapi/client` users; see the [changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`22670c72107aec5839a48ba88f675df571818d9c`](https://github.com/givtaj/sleepapi/commit/22670c72107aec5839a48ba88f675df571818d9c).
+[Main CI run 50507588962](https://github.com/givtaj/sleepapi/actions/runs/50507588962)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/50508248076) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/50508248087) release
+workflows succeeded. A fresh clone of the tag passed the Docker build and smoke
+and both native lost-reply restart controls on macOS ARM64; the
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10)
+record the results.
 
 ## Alpha.9 release scope and verification
 

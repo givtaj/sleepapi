@@ -219,7 +219,7 @@ container. The container can stay read-only:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 --read-only \
   -v "$PWD/runs.json:/etc/sleepapi/runs.json:ro" \
   -e SLEEPAPI_RUNS_FILE=/etc/sleepapi/runs.json \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 ```
 
 The image runs as user 65532, so the file must be readable by all users

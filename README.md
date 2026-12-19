@@ -56,7 +56,7 @@ You need Docker in Linux-container mode, plus `curl` and `jq` in a POSIX shell
 ### 1. Start SleepAPI
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 ```
 
 Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
@@ -217,7 +217,7 @@ not needed on the host. Docker runs the API locally; it does not connect to a
 hosted SleepAPI service.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 ```
 
 The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
@@ -233,7 +233,7 @@ Pass the [configuration](#configuration) variables with `-e`:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 ```
 
 The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
@@ -266,7 +266,7 @@ services reach it by service name, at `http://sleepapi:3000`:
 ```yaml
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
     ports:
       - "127.0.0.1:3000:3000"
     stop_grace_period: 7s
@@ -307,7 +307,7 @@ that uses it:
 ```yaml
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -350,7 +350,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       sleepapi:
-        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
         ports:
           - 3000:3000
     steps:
@@ -591,7 +591,7 @@ Allow your frontend's exact origin to enable cross-origin JSON requests:
 ```sh
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 ```
 
 From a source checkout, the equivalent is
@@ -636,7 +636,7 @@ With Docker, pass each variable with `-e` and choose the host port with `-p`:
 docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
   -e SLEEPAPI_MAX_DURATION_MS=60000 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 ```
 
 From a source checkout:
@@ -741,10 +741,11 @@ and server startup/shutdown (`src/main.rs`).
 ## Project status
 
 The latest release is
-[v0.1.1-alpha.9](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9),
+[v0.1.1-alpha.10](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10),
 published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
-It adds runs loaded from a file at startup and `latest` on the provider routes.
-Alpha.8 added the image health check, and alpha.7 was the first release with the
+It lets a separate worker join a test's messaging run.
+Alpha.9 added runs loaded from a file at startup and `latest` on the provider
+routes, alpha.8 the image health check, and alpha.7 was the first release with the
 email/SMS routes and the Resend and Twilio adapters used in the quickstart.
 Release dates, verified commits and CI records are in the [changelog](CHANGELOG.md).
 

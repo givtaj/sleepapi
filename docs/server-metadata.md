@@ -16,7 +16,7 @@ artifact provenance separately.
 Start the server in one terminal, from the published image or a checkout:
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
 # or, from a checkout: cargo run --locked
 ```
 
