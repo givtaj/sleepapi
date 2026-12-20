@@ -38,9 +38,15 @@ jobs:
         run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component rustfmt --component clippy
       - name: Check formatting
         if: matrix.toolchain == 'stable'
-        run: cargo +${{ matrix.toolchain }} fmt --check
+        run: |
+          cargo +${{ matrix.toolchain }} fmt --check
+          cargo +${{ matrix.toolchain }} fmt --check --manifest-path clients/rust/Cargo.toml
+          cargo +${{ matrix.toolchain }} fmt --check --manifest-path crates/sleepapi/Cargo.toml
       - name: Lint
-        run: cargo +${{ matrix.toolchain }} clippy --locked --all-targets -- -D warnings
+        run: |
+          cargo +${{ matrix.toolchain }} clippy --locked --all-targets -- -D warnings
+          cargo +${{ matrix.toolchain }} clippy --locked --all-targets --manifest-path clients/rust/Cargo.toml -- -D warnings
+          cargo +${{ matrix.toolchain }} clippy --locked --all-targets --manifest-path crates/sleepapi/Cargo.toml -- -D warnings
       - name: Test
         run: cargo +${{ matrix.toolchain }} test --locked
       - name: Test resource sampler shutdown
