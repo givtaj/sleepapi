@@ -84,8 +84,16 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
       if (data.run_id !== id || data.generation !== generation || !Array.isArray(data[collection])) {
         throw new Error(`Unexpected SleepAPI ${collection} snapshot for ${id} generation ${generation}`);
       }
-      if (collection === "messages") return data.messages.filter(attempt => attempt.channel === channel);
       return data[collection];
+    }
+    // A handle can send either channel, so gather this channel from every run.
+    async function attempts(channel) {
+      const captured = [];
+      for (const configured of runs.keys()) {
+        const messages = await snapshot(configured, "messages");
+        captured.push(...messages.filter(attempt => attempt.channel === channel));
+      }
+      return captured;
     }
     let result;
     const errors = [];
@@ -106,8 +114,8 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
           const { id, generation } = channelRun(channel);
           return { run_id: id, generation };
         },
-        emailAttempts: () => snapshot("email", "messages"),
-        smsAttempts: () => snapshot("sms", "messages"),
+        emailAttempts: () => attempts("email"),
+        smsAttempts: () => attempts("sms"),
         emailReceipts: () => snapshot("email", "receipts"),
         smsReceipts: () => snapshot("sms", "receipts"),
         providerBaseUrl(provider) {

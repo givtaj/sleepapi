@@ -54,6 +54,10 @@ test("senders carry complete envelopes, return raw responses, and use independen
       return Response.json({ run_id: "mail", generation: 1,
         messages: [{ attempt: 1, channel: "email", status: 429, message }] });
     }
+    if (path === "/runs/text/messages") {
+      return Response.json({ run_id: "text", generation: 1,
+        messages: [{ attempt: 1, channel: "sms", status: 202, message: sms }] });
+    }
     if (path === "/runs/text/receipts") {
       return Response.json({ run_id: "text", generation: 1,
         receipts: [{ attempt: 1, outcome: "completed" }] });
@@ -118,25 +122,42 @@ test("a worker attaches locally and sends with the copied generation and encoded
   ]);
 });
 
-test("an owner reads channel-specific messages and every receipt from a mixed run", async () => {
-  const messages = [
-    { attempt: 1, channel: "email", status: 202, message },
-    { attempt: 2, channel: "sms", status: 202, message: sms },
-  ];
-  const receipts = messages.map(({ attempt }) => ({ attempt, outcome: "completed" }));
+test("each attempts list gathers its channel from every run, and receipts stay per run", async () => {
+  // The email run also holds an SMS that a worker sent through the email handle.
+  const captured = {
+    "run-1": [
+      { attempt: 1, channel: "email", status: 202, message },
+      { attempt: 2, channel: "sms", status: 202, message: sms },
+    ],
+    "run-2": [{ attempt: 1, channel: "sms", status: 201, message: sms }],
+  };
   const { client } = fakeServer(({ path, method }, n) => {
     if (path === "/runs") return created(`run-${n}`);
     if (method === "DELETE") return deleted();
     const [, , id, route] = path.split("/");
-    const data = route === "messages" ? { messages } : { receipts };
+    const messages = captured[id];
+    const data = route === "messages" ? { messages } : { receipts: messages.map(({ attempt }) => ({ attempt })) };
     return Response.json({ run_id: id, generation: 1, ...data });
   });
   const sequence = [{ status: 202 }, { status: 202 }];
   await client.withRun({ email: sequence, sms: sequence }, async run => {
     assert.deepEqual((await run.emailAttempts()).map(a => [a.attempt, a.message]), [[1, message]]);
-    assert.deepEqual((await run.smsAttempts()).map(a => [a.attempt, a.message]), [[2, sms]]);
-    assert.deepEqual(await run.emailReceipts(), receipts);
-    assert.deepEqual(await run.smsReceipts(), receipts);
+    assert.deepEqual((await run.smsAttempts()).map(a => [a.attempt, a.status]), [[2, 202], [1, 201]]);
+    assert.deepEqual((await run.emailReceipts()).map(r => r.attempt), [1, 2]);
+    assert.deepEqual((await run.smsReceipts()).map(r => r.attempt), [1]);
+  });
+});
+
+test("an SMS sent through the email handle appears in smsAttempts without an SMS sequence", async () => {
+  const { client } = fakeServer(({ path, method }) => {
+    if (path === "/runs") return created("mail");
+    if (method === "DELETE") return deleted();
+    return Response.json({ run_id: "mail", generation: 1,
+      messages: [{ attempt: 1, channel: "sms", status: 202, message: sms }] });
+  });
+  await client.withRun({ email: [{ status: 202 }] }, async run => {
+    assert.deepEqual(await run.emailAttempts(), []);
+    assert.deepEqual((await run.smsAttempts()).map(a => a.message), [sms]);
   });
 });
 

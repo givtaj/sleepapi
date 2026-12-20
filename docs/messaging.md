@@ -236,8 +236,10 @@ For an SMS worker, configure an `sms` sequence, pass `run.handle("sms")`, and
 call `sender.sendSms(message)` or `sender.send_sms(&message).await?`. Each
 handle selects one run. Email and SMS sent through the same handle consume its
 steps in admission order. In JavaScript, `emailAttempts()` and `smsAttempts()`
-return captures for the named channel on its configured run. The corresponding
-receipt methods include all admissions on that run.
+return the named channel's captures from every run in the test, the email run
+first, so an SMS sent through the email handle appears in `smsAttempts()`.
+Attempt numbers count admissions on each run. `emailReceipts()` and
+`smsReceipts()` include all admissions on that channel's run.
 
 In JavaScript, wait for the worker and inspect its submissions before the
 `withRun` callback settles and cleans up. A Rust parent can call
