@@ -45,7 +45,7 @@
           <div class="command-top"><span>Start the server</span><button type="button" data-copy="cmd-docker" hidden>Copy</button></div>
           <pre tabindex="0" aria-label="Start with Docker"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi \
   -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.9</code></pre></div>
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10</code></pre></div>
         <p>Wait for <code>sleepapi listening</code>. Follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">quickstart</a> to send the same email twice. The simulator replies <code>429</code> first, then accepts the second attempt and drops the reply.</p>
         <p>Stop the server with <code>docker stop --timeout 7 sleepapi</code>.</p>
         <p>To build from source instead, clone the repository and run <code>cargo run --locked --bin sleepapi</code> with Rust 1.94 or newer.</p>
@@ -61,7 +61,7 @@
         </ul>
         <div class="command-card">
           <div class="command-top"><span>Node.js 20+ · Install the client</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
-          <pre tabindex="0" aria-label="Install the client"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.9</code></pre>
+          <pre tabindex="0" aria-label="Install the client"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.10</code></pre>
         </div>
         <p>Keep the <code>resend</code> or <code>twilio</code> dependency your worker already has. Only the client is a dev dependency. Copy a <a href="index.html#run">Resend or Twilio example</a>. Inside <code>withRun</code>, use <code>run.providerBaseUrl("resend")</code> or <code>run.providerBaseUrl("twilio")</code> to route the SDK to your simulation.</p>
         <p>Before the run closes, assert on the captured messages (<code>GET /runs/{run_id}/messages</code>) and attempt receipts (<code>GET /runs/{run_id}/receipts</code>) from your test suite.</p>
@@ -87,7 +87,7 @@
           <li><strong>run-1 · Control.</strong> A plain <code>connection_drop</code> recorded <code>provider_accepted: false</code>, so the worker retried. The control is in the JSON only.</li>
         </ul>
         <p>The playback timing is illustrative. For real deployments, check which receipts and idempotency guarantees your provider offers. These results establish no delivery guarantee.</p>
-        <p>The recording used <a href="https://github.com/givtaj/sleepapi/blob/v0.1.1-alpha.7/scripts/verify-lost-reply.py"><code>scripts/verify-lost-reply.py --installed-binary</code></a> on a Linux x86_64 build from the alpha.7 tag. The setup commands use the newer alpha.9 image and client.</p>
+        <p>The recording used <a href="https://github.com/givtaj/sleepapi/blob/v0.1.1-alpha.7/scripts/verify-lost-reply.py"><code>scripts/verify-lost-reply.py --installed-binary</code></a> on a Linux x86_64 build from the alpha.7 tag. The setup commands use the newer alpha.10 image and client.</p>
       </section>
       <span class="sr-only" id="copy-status" role="status"></span>
     </article>
@@ -98,7 +98,7 @@
       <p>Built by <a href="https://givtaj.github.io/">Aidin Givtaj</a> · <a href="https://givtaj.github.io/projects/sleepapi/">Case study</a></p>
       <p><a href="https://github.com/givtaj/sleepapi/blob/main/LICENSE">MIT licensed</a> · Independent of Resend and Twilio</p>
     </div>
-    <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.9">Docker &amp; npm · v0.1.1-alpha.9 <span aria-hidden="true">↗</span></a>
+    <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10">Docker &amp; npm · v0.1.1-alpha.10 <span aria-hidden="true">↗</span></a>
   </footer>
 </body>
 </html>

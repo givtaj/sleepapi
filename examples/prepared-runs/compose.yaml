@@ -7,7 +7,7 @@
 # Runs files need SleepAPI 0.1.1-alpha.9 or later.
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.9
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
     ports:
       - "127.0.0.1:3000:3000"
     environment:
