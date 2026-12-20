@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- In `@sleepapi/client`, `emailAttempts()` and `smsAttempts()` read every run in
+  the test, so an SMS sent through the email handle now appears in
+  `smsAttempts()`, and an email sent through the SMS handle in
+  `emailAttempts()`. Before, such a send appeared in neither list. Each list
+  can be read without configuring its channel's sequence.
+  See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
+
 ## 0.1.1-alpha.10 — 2026-12-19
 
 A separate worker can join a test's messaging run, and the retry-client example can print a short summary.
