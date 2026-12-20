@@ -117,7 +117,7 @@ This is candidate-installation evidence, not a tagged-release installation.
 
 For each future release, the release-documentation merge needs its own green
 main CI on the resulting commit. Record that final SHA and CI URL in the PR
-completion evidence and, after publication is approved, the prerelease notes.
+completion evidence and, after publication is approved, the release notes.
 Do not create another commit solely to insert its own SHA. If publication moves
 to a different date, update the planned date and revalidate the resulting commit
 before tagging.
@@ -225,17 +225,29 @@ Use this checklist for each release and include the final results in its notes:
    [native installed-binary check](#verify-lost-replies-on-a-tagged-installation)
    from this checkout.
 
-5. **Publish the approved GitHub prerelease using the tested tag.** Use the tag as
-   the title, enable the prerelease flag, summarize the changes and limits, and link the
-   README's Docker instructions. [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
+5. **Publish the approved GitHub release using the tested tag.** Use the tag as
+   the title, summarize the changes and limits, and link the README's Docker
+   instructions. Alpha.1 to alpha.6 were marked as prereleases; alpha.7 to
+   alpha.10 were published as full releases, and the newest one carries the
+   `Latest` label. Do not tick the prerelease box unless the owner asks for it.
+   [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
    Publishing the release starts `container-images.yml` and `npm-client.yml`.
-   After both succeed and the image pulls anonymously, update the quickstart to
-   the new version, along with every other pinned image tag:
-   `git grep -n 'ghcr.io/givtaj/sleepapi:[0-9]'` lists them, including
-   `compose.yaml`.
+   After both succeed and the image pulls anonymously, move every pin to the
+   new version. This finds the image pins (including `compose.yaml`), the npm
+   pins on the site and the release links:
+
+   ```sh
+   git grep -nE 'ghcr\.io/givtaj/sleepapi:[0-9]|@sleepapi/client@[0-9]|releases/tag/v[0-9]'
+   ```
+
+   Move the pins to the new version in the README, `compose.yaml`, the docs and
+   examples, and `site/dist`. Update the site test that asserts the npm
+   command (`site/tests/browser.js`), the "Project status" lines in the README,
+   and the current-release line at the top of this file. Leave the older
+   release links, which are history.
 
 6. **Record completion.** Put the released commit, successful CI run, release URL,
-   and fresh-install result in the GitHub prerelease notes linked from the
+   and fresh-install result in the GitHub release notes linked from the
    readiness record. This avoids changing the immutable release commit merely
    to insert its own SHA. Creating a release is a publication step; updating
    these documents alone does not perform it.
@@ -309,7 +321,7 @@ on Rust 1.94.0 and builds/tests the Dockerfile on both native Linux architecture
 ## Publication record
 
 This is a checklist template, not current publication status. Copy it into the
-GitHub prerelease notes and fill every field from actual results:
+GitHub release notes and fill every field from actual results:
 
 - Candidate version and tag: pending; full commit SHA: pending.
 - Exact-commit `main` CI URL and all four required job results: pending.
