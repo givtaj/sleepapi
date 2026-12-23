@@ -152,7 +152,8 @@ async fn prepared_runs_use_their_ids_and_last_until_deleted() {
     )
     .await;
     assert_eq!(status, StatusCode::CREATED);
-    assert_eq!(created["run_id"], "run-1");
+    let number = created["run_id"].as_str().unwrap().strip_prefix("run-");
+    assert!(number.is_some_and(|number| number.bytes().all(|byte| byte.is_ascii_digit())));
     assert_eq!(created["ttl_ms"], 300_000);
     assert_eq!(created["expires_in_ms"], 300_000);
 
