@@ -182,12 +182,13 @@ worker reads, even if the environment has real ones. Stop before any send if the
 provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
 
 1. Find the code that sends one message, and what happens when a send fails. The test
-   must be able to set the provider's base URL. If it cannot, make only that configurable
-   and keep today's URL as the default.
+   must be able to set the provider's base URL, the database and the queue. If it cannot,
+   make only that configurable and keep today's values as the default.
 2. Start SleepAPI, and wait until http://127.0.0.1:3000/health answers {"status":"ok"}.
    If port 3000 is taken, use another host port, here and below.
    docker run --rm -d -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
-   Without that answer, the test must be skipped and print this command.
+   Without that answer, the test must be skipped, and the normal test output must show
+   this command.
 3. In the test, POST this JSON to http://127.0.0.1:3000/runs with
    Content-Type: application/json
    {"ttl_ms":3600000,"sequence":[
@@ -202,12 +203,15 @@ provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
    http://127.0.0.1:3000/runs/RUN_ID/http/latest
    It takes any path, and every request takes the next step. If the worker makes other
    requests too, such as a login or a status lookup, give each its own step with a fitting
-   reply, count them in the test, and subtract them in step 6.
+   reply (after send 2, a lookup finds the message), count them in the test, and subtract
+   them in step 6.
 5. Let the worker process one message as in production, with real timers and its own
    retries, including those of its queue or scheduler. Meanwhile, read
    http://127.0.0.1:3000/runs/RUN_ID/receipts every 0.05 seconds and note when each entry
    of its "receipts" list appears. There is one entry for each request.
-6. When the worker is done, read the list once more and count the sends.
+6. When the worker is done, read the list once more, then DELETE
+   http://127.0.0.1:3000/runs/RUN_ID, because SleepAPI holds at most 64 runs. Count the
+   sends:
    0: no send arrived. Fix the test.
    1: fail. The worker did not try again after the rate limit.
    2: pass. It tried again, and sent no second copy after the lost reply. If it stopped
