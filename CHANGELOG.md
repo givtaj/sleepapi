@@ -8,6 +8,8 @@
   `emailAttempts()`. Before, such a send appeared in neither list. Each list
   can be read without configuring its channel's sequence.
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
+- `sleepapi demo` shows a lost reply and its recovery in one command, with no
+  Docker, `curl` or `jq`. See the [quickstart](README.md#quickstart-a-lost-acknowledgement).
 
 ## 0.1.1-alpha.10 — 2026-12-19
 

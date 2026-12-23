@@ -50,8 +50,40 @@ See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs
 
 ## Quickstart: a lost acknowledgement
 
-You need Docker in Linux-container mode, plus `curl` and `jq` in a POSIX shell
-(macOS/Linux, WSL or Git Bash).
+See it first in one command. From a checkout with Rust 1.94 or newer, run:
+
+```sh
+cargo run --locked -- demo
+```
+
+With an installed `sleepapi` binary, run `sleepapi demo`. It starts a temporary
+server on a free loopback port, sends one email whose reply is lost, reads the
+attempt's receipt to learn that the provider accepted it, and stops the server.
+It needs no Docker, `curl` or `jq`, and exits `0` only if every step behaves as
+shown:
+
+```text
+SleepAPI demo: a lost reply, recovered
+
+1. Started a temporary SleepAPI server at http://127.0.0.1:61957.
+2. Told it to accept the next email with 202, then drop the connection
+   before replying (POST /runs).
+3. Sent a welcome email to ada@example.test, as your worker would
+   (POST /runs/{run_id}/email).
+   No reply came: the connection closed before any response bytes.
+   Resending now would deliver the email twice if the provider has it.
+4. Read the attempt's receipt instead (GET /runs/{run_id}/receipts):
+   outcome fault_injected, provider_accepted true.
+5. The provider accepted the email, so the worker marks it sent and does
+   not resend. SleepAPI captured 1 email (GET /runs/{run_id}/messages).
+6. Stopped the temporary server.
+
+PASS: the reply was lost, the receipt showed the email was accepted, and it was sent once.
+```
+
+The steps below show the same lost reply by hand, after a rate limit, against
+a server you start yourself. You need Docker in Linux-container mode, plus `curl` and
+`jq` in a POSIX shell (macOS/Linux, WSL or Git Bash).
 
 ### 1. Start SleepAPI
 
