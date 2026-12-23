@@ -47,6 +47,11 @@ What changed:
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
 - `sleepapi --version` (or `-V`) prints the name and package version, without
   starting the server.
+- The server is built with newer versions of four libraries. `serde_json` 1.0.157
+  fixes the advisories RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659, and `tokio` 1.53.3 fixes RUSTSEC-2026-0386. `serde` 1.0.230
+  and `pin-project-lite` 0.2.19 replace versions that were withdrawn from
+  crates.io.
 
 ## 0.1.1-alpha.10 — 2026-12-19
 
