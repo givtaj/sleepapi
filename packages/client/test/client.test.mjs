@@ -1,4 +1,6 @@
 import assert from "node:assert/strict";
+import { once } from "node:events";
+import { createServer } from "node:http";
 import test from "node:test";
 import { connect } from "../index.js";
 import { createWelcomeEmailWorker } from "../../../examples/messaging-js/worker.mjs";
@@ -120,6 +122,54 @@ test("a worker attaches locally and sends with the copied generation and encoded
     ["POST", base + "/simulation/runs/mail%2F1%25%3F%23/email", "manual", { generation: 7, message }],
     ["POST", base + "/simulation/runs/mail%2F1%25%3F%23/sms", "manual", { generation: 7, message: sms }],
   ]);
+});
+
+test("checkRun asks the server and rejects a stale, missing or malformed handle", async () => {
+  const { client, requests } = fakeServer(({ path }) => path === "/runs/mail%2F1/receipts"
+    ? Response.json({ run_id: "mail/1", generation: 2, receipts: [] })
+    : new Response("run not found", { status: 404 }));
+  assert.equal(await client.checkRun({ run_id: "mail/1", generation: 2 }), undefined);
+  await assert.rejects(client.checkRun({ run_id: "mail/1", generation: 1 }),
+    /SleepAPI run mail\/1 generation 1 is stale: the server has generation 2/);
+  await assert.rejects(client.checkRun({ run_id: "gone", generation: 1 }),
+    /Check run returned HTTP 404: run not found/);
+  await assert.rejects(client.checkRun({ run_id: "..", generation: 1 }), /invalid run coordinates/);
+  assert.deepEqual(requests.map(r => [r.method, r.path]), [
+    ["GET", "/runs/mail%2F1/receipts"], ["GET", "/runs/mail%2F1/receipts"], ["GET", "/runs/gone/receipts"],
+  ]);
+});
+
+for (const reply of [{ status: "ok" }, null, { run_id: "other", generation: 1 }, { run_id: "mail", generation: "1" }]) {
+  test(`checkRun does not call ${JSON.stringify(reply)} a stale run`, async () => {
+    const { client } = fakeServer(() => Response.json(reply));
+    await assert.rejects(client.checkRun({ run_id: "mail", generation: 1 }),
+      { message: "Check run mail got a reply that is not from SleepAPI" });
+  });
+}
+
+async function connectToSilentServer(t) {
+  const server = createServer(() => {}).listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  return connect(`http://127.0.0.1:${server.address().port}`);
+}
+
+test("a caller's signal ends checkRun when the server never answers", { timeout: 2_000 }, async t => {
+  const client = await connectToSilentServer(t);
+  await assert.rejects(client.checkRun({ run_id: "mail", generation: 1 }, { signal: AbortSignal.timeout(20) }),
+    { name: "TimeoutError" });
+});
+
+test("checkRun gives up after 5 seconds by default when the server never answers", { timeout: 2_000 }, async t => {
+  const client = await connectToSilentServer(t);
+  // Run the default limit 100 times faster, so the test does not wait for it.
+  const { timeout } = AbortSignal;
+  const limits = t.mock.method(AbortSignal, "timeout", ms => timeout.call(AbortSignal, ms / 100));
+  await assert.rejects(client.checkRun({ run_id: "mail", generation: 1 }), { name: "TimeoutError" });
+  assert.deepEqual(limits.mock.calls.map(call => call.arguments), [[5_000]]);
 });
 
 test("each attempts list gathers its channel from every run, and receipts stay per run", async () => {

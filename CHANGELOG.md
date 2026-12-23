@@ -19,6 +19,11 @@
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
 - `sleepapi demo` shows a lost reply and its recovery in one command, with no
   Docker, `curl` or `jq`. See the [quickstart](README.md#quickstart-a-lost-acknowledgement).
+- In `@sleepapi/client`, `checkRun(handle)` resolves only if the server has the
+  handle's run at its generation, so a worker can find a stale handle before its
+  first send. It gives up after 5 seconds; passing `{ signal }` replaces that
+  limit. `attachRun()` is unchanged. In the TypeScript types, `SleepApi` gains
+  `checkRun()`, so a hand-written object typed as `SleepApi` must add it.
 
 ## 0.1.1-alpha.10 — 2026-12-19
 

@@ -212,11 +212,17 @@ await connect(baseUrl).withRun({
 The handle contains `run_id` and `generation`, for example
 `{"run_id":"run-1","generation":1}`. Pass the service URL separately. A Node.js
 or TypeScript worker reads the handle at startup and injects the sender into
-its normal job handler.
+its normal job handler. `attachRun()` makes no request, so a stale or missing
+run shows only at the first send. To find it at startup, call
+`checkRun(handle)` first: it resolves only if the server has that run at that
+generation. It gives up after 5 seconds; passing `{ signal }` replaces that
+limit.
 
 ```js
 const api = connect(process.env.SLEEPAPI_BASE_URL);
-const sender = api.attachRun(JSON.parse(process.env.SLEEPAPI_RUN));
+const handle = JSON.parse(process.env.SLEEPAPI_RUN);
+await api.checkRun(handle);
+const sender = api.attachRun(handle);
 const worker = createWelcomeEmailWorker({ sendEmail: sender.sendEmail });
 ```
 
