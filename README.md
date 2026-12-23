@@ -219,7 +219,7 @@ provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
    3: fail. It sent a second copy after the lost reply. Later sends are refused and not
       listed. A second copy is safe only if both carry the same idempotency key and the
       provider honors it. SleepAPI does not record that header, so check the code and the
-      provider's docs. If it is safe, expect 3 and tell me that the test cannot check the
+      provider's docs. If it is safe, 3 passes too: tell me that the test cannot check the
       key.
    The test also fails if send 2 came less than 0.9 seconds after send 1, because the
    worker then ignored Retry-After: 1.
