@@ -3,6 +3,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     fs::File,
+    hash::{BuildHasher, Hasher, RandomState},
     io::{self, Read},
     path::Path as FilePath,
     sync::{Arc, Mutex, MutexGuard},
@@ -43,7 +44,6 @@ const MAX_RUN_ID_CHARS: usize = 64;
 
 #[derive(Default)]
 pub(crate) struct RunStore {
-    next_id: u64,
     runs: HashMap<String, Run>,
 }
 
@@ -412,6 +412,19 @@ impl RunStore {
         Ok(store)
     }
 
+    /// `run-` and 12 random digits, for a run created with `POST /runs`. The
+    /// keys of std's `RandomState` come from the operating system's random
+    /// source, so a restarted server does not hand out the IDs of the last one.
+    fn new_id(&self) -> String {
+        loop {
+            let random = RandomState::new().build_hasher().finish();
+            let id = format!("run-{}", 100_000_000_000 + random % 900_000_000_000);
+            if !self.runs.contains_key(&id) {
+                return id;
+            }
+        }
+    }
+
     fn prune(&mut self, now: Instant) {
         self.runs
             .retain(|_, run| run.expires_at.is_none_or(|expires_at| now < expires_at));
@@ -635,17 +648,9 @@ async fn create(
                 "run limit reached; delete a run or wait for expiry",
             ));
         }
-        // IDs are never reused within a router's lifetime, including after deletion.
-        let next_id = store.next_id.checked_add(1).ok_or_else(|| {
-            ApiError::new(
-                StatusCode::SERVICE_UNAVAILABLE,
-                "run identifier space exhausted",
-            )
-        })?;
-        let id = format!("run-{next_id}");
+        let id = store.new_id();
         let run = Run::new(request.sequence, Some(request.ttl_ms), now);
         let summary = run.summary(&id, now);
-        store.next_id = next_id;
         store.runs.insert(id, run);
         summary
     };
