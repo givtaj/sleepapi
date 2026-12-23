@@ -331,7 +331,7 @@ Later releases can add reasons, so treat an unknown or missing one as a plain
 
 | `error.reason` | What happened | What to do next |
 | --- | --- | --- |
-| `stale_generation` | The request names a generation that is not the run's current one | Read the run and use its `generation` for new attempts. Do not resend an attempt from before the reset |
+| `stale_generation` | The request names a generation that is not the run's current one | Read the run and use its `generation` for new requests. Do not resend a request from before the reset |
 | `sequence_exhausted` | Every step of the current generation is used | Reset the run, or create one with more steps |
 | `attempt_budget_exhausted` | The run has used its 1,024 lifetime attempts | Create a new run, or restart SleepAPI if the run comes from a runs file |
 | `generation_space_exhausted` | The run cannot be reset again | Create a new run, or restart SleepAPI if the run comes from a runs file |
