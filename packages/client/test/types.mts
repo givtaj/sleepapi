@@ -6,6 +6,8 @@ async function exerciseTypes(client: SleepApi, message: Email): Promise<string> 
     sms: [{ status: 202, fault: "accept_then_drop" }],
   }, async run => {
     const handle: RunHandle = run.handle("email");
+    const checked: Promise<void> = client.checkRun(handle);
+    await checked;
     const sender: AttachedSender = client.attachRun(handle);
     const response: Response = await sender.sendEmail(message, { signal: new AbortController().signal });
     // @ts-expect-error The owner inspects captured attempts.

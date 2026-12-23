@@ -8,6 +8,10 @@
   `emailAttempts()`. Before, such a send appeared in neither list. Each list
   can be read without configuring its channel's sequence.
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
+- In `@sleepapi/client`, `checkRun(handle)` asks the server whether a handle's
+  run exists at its generation, so a worker can find a stale handle before its
+  first send. `attachRun()` is unchanged. In the TypeScript types, `SleepApi`
+  gains `checkRun()`, so a hand-written object typed as `SleepApi` must add it.
 
 ## 0.1.1-alpha.10 — 2026-12-19
 

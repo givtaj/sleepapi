@@ -122,6 +122,21 @@ test("a worker attaches locally and sends with the copied generation and encoded
   ]);
 });
 
+test("checkRun asks the server and rejects a stale, missing or malformed handle", async () => {
+  const { client, requests } = fakeServer(({ path }) => path === "/runs/mail%2F1"
+    ? Response.json({ run_id: "mail/1", generation: 2 })
+    : new Response("run not found", { status: 404 }));
+  assert.equal(await client.checkRun({ run_id: "mail/1", generation: 2 }), undefined);
+  await assert.rejects(client.checkRun({ run_id: "mail/1", generation: 1 }),
+    /SleepAPI run mail\/1 generation 1 is stale: the server has mail\/1 generation 2/);
+  await assert.rejects(client.checkRun({ run_id: "gone", generation: 1 }),
+    /Check run returned HTTP 404: run not found/);
+  await assert.rejects(client.checkRun({ run_id: "..", generation: 1 }), /invalid run coordinates/);
+  assert.deepEqual(requests.map(r => [r.method, r.path]), [
+    ["GET", "/runs/mail%2F1"], ["GET", "/runs/mail%2F1"], ["GET", "/runs/gone"],
+  ]);
+});
+
 test("each attempts list gathers its channel from every run, and receipts stay per run", async () => {
   // The email run also holds an SMS that a worker sent through the email handle.
   const captured = {

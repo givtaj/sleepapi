@@ -87,8 +87,13 @@ export interface MessagingRun extends AttachedSender {
 }
 
 export interface SleepApi {
-  /** Both send methods target this handle. The controller owns setup and cleanup. */
+  /**
+   * Both send methods target this handle. The controller owns setup and cleanup.
+   * Attaching makes no request, so a stale or missing run shows at the first send.
+   */
   attachRun(handle: RunHandle): AttachedSender;
+  /** Asks the server for the handle's run. Rejects if it is missing or at another generation. */
+  checkRun(handle: RunHandle): Promise<void>;
   withRun<T>(config: RunConfig, callback: (run: MessagingRun) => T | Promise<T>): Promise<T>;
 }
 
