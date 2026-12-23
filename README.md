@@ -186,6 +186,7 @@ provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
    taken, use another host port, here and below.
    docker run --rm -d --name sleepapi-test -p 127.0.0.1:3000:3000 \
      ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+   When SleepAPI is not running, the test must be skipped and print this command.
 3. In the test, POST this JSON to http://127.0.0.1:3000/runs with
    Content-Type: application/json
    {"sequence":[
@@ -194,27 +195,29 @@ provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
      {"status_code":200,"duration_ms":0,"fixture":{"body":"{\"id\":\"second-copy\"}"}}
    ]}
    Send 1 is rate-limited. Send 2 is accepted, but the connection closes before the reply.
-   Step 3 is there to catch a second copy. Give the bodies the shape your provider returns.
-4. The answer has a run_id. Use it in the worker's base URL:
-   Resend:     http://127.0.0.1:3000/runs/RUN_ID/providers/latest/resend
-   Twilio:     http://127.0.0.1:3000/runs/RUN_ID/providers/latest/twilio
-   any other:  http://127.0.0.1:3000/runs/RUN_ID/http/latest
-5. Let the worker process one message as in production: real timers and its own retries,
-   including those of its queue or scheduler.
-6. GET http://127.0.0.1:3000/runs/RUN_ID/receipts lists one receipt for each send.
-   0: nothing got through to SleepAPI, so fix the test.
-   1: it had not tried again after the rate limit when the test looked.
-   2: it tried again, and sent no second copy after the lost reply. That is what you want.
-   3: it sent a second copy after the lost reply (later sends are refused and not listed).
-      That can be safe if both copies carry the same idempotency key and the provider
-      honors it. SleepAPI does not record that header, so check the code. If it is safe,
-      expect 3 and tell me that the test cannot check the key.
-   The steps add no delay. If 2 or more sends take under 1 second in all, the worker
-   ignored Retry-After: 1, and the test fails.
-7. Run the test, run docker stop sleepapi-test, and tell me what the worker did. A failing
-   test is a result: leave it failing, explain why, suggest the smallest fix, and change
-   the worker only when I say so. The test shows what the worker sent and what the
-   simulated provider accepted. It says nothing about the real provider.
+   Send 3 is there only to catch a second copy. Give the bodies the shape that your
+   provider returns.
+4. The answer has a run_id. Set the worker's base URL to
+   http://127.0.0.1:3000/runs/RUN_ID/http/latest
+   It takes any path, and every request to it counts as one send.
+5. Let the worker process one message as in production, with real timers and its own
+   retries, including those of its queue or scheduler. Measure how long that takes.
+6. When the worker is done, GET http://127.0.0.1:3000/runs/RUN_ID/receipts. Its
+   "receipts" list has one entry for each send.
+   0: nothing reached SleepAPI. Fix the test.
+   1: fail. The worker did not try again after the rate limit.
+   2: pass. It tried again, and sent no second copy after the lost reply.
+   3: fail. It sent a second copy after the lost reply. Later sends are refused and not
+      listed. A second copy is safe only if both carry the same idempotency key and the
+      provider honors it. SleepAPI does not record that header, so check the code. If it
+      is safe, expect 3 and tell me that the test cannot check the key.
+   The steps add no delay, so 2 or more sends in under 0.9 seconds mean that the worker
+   ignored Retry-After: 1. The test fails then too.
+7. Run the test, run docker stop sleepapi-test, and tell me what the worker did and what
+   it recorded for the message. A failing test is a result: leave it failing, explain why,
+   suggest the smallest fix, and change the worker only when I say so. The test shows what
+   the worker sent and what the simulated provider accepted. It says nothing about the
+   real provider.
 ```
 
 To set it up by hand instead:
