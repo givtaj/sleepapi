@@ -41,7 +41,7 @@ Creation, inspection, and reset return the same summary fields:
 
 | Field | Meaning |
 | --- | --- |
-| `run_id` | Server-generated identifier, such as `run-1` |
+| `run_id` | Server-generated identifier, such as `run-730148226915` |
 | `generation` | Current generation, starting at 1 |
 | `attempts_started` | Lifetime admitted attempts across all generations |
 | `generation_attempts` | Admitted attempts in the current generation |
