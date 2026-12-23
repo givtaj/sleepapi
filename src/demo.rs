@@ -1,9 +1,10 @@
 //! `sleepapi demo`: show a lost reply and its recovery on a temporary server.
 //!
-//! The demo plays the worker in the flow that `scripts/verify-lost-reply.py`
-//! checks with `accept_then_drop`: the provider accepts the send but drops the
-//! connection before replying, and the worker reads the attempt's receipt
-//! instead of resending.
+//! The demo plays the worker: the provider accepts its email but drops the
+//! connection before replying (`accept_then_drop`), and the demo reads the
+//! attempt's receipt instead of resending. `scripts/verify-lost-reply.py` checks
+//! a recovery from the same fault, but its worker posts to
+//! `/runs/{run_id}/attempts` and restarts before it reads the receipt.
 
 use std::{
     future::IntoFuture,
@@ -132,8 +133,8 @@ fn lose_and_recover(address: SocketAddr, out: &mut impl Write) -> io::Result<()>
     }
     writeln!(
         out,
-        "5. The provider accepted the email, so the worker marks it sent and does\n   \
-         not resend. SleepAPI captured 1 email (GET /runs/{{run_id}}/messages)."
+        "5. The provider accepted the email, so your worker can mark it sent instead of\n   \
+         resending. SleepAPI captured 1 email (GET /runs/{{run_id}}/messages)."
     )?;
     Ok(())
 }
@@ -194,4 +195,59 @@ fn status_line(reply: &[u8]) -> String {
         .next()
         .unwrap_or_default();
     String::from_utf8_lossy(line).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        net::{Shutdown, TcpListener},
+        thread,
+    };
+
+    use super::*;
+
+    /// Play the worker against a stub that gives these replies, one per
+    /// connection, whatever the request says.
+    fn run_against_stub(
+        email_reply: &str,
+        provider_accepted: bool,
+        captured: usize,
+    ) -> io::Result<()> {
+        let messages = vec![json!({"message": {"to": RECIPIENT}}); captured];
+        let receipt = json!({
+            "generation": 1, "attempt": 1, "selected_status_code": 202,
+            "outcome": "fault_injected", "provider_accepted": provider_accepted
+        });
+        let replies = [
+            format!(
+                "HTTP/1.1 201 Created\r\n\r\n{}",
+                json!({"run_id": "run-1", "generation": 1})
+            ),
+            email_reply.to_owned(),
+            format!("HTTP/1.1 200 OK\r\n\r\n{}", json!({"receipts": [receipt]})),
+            format!("HTTP/1.1 200 OK\r\n\r\n{}", json!({"messages": messages})),
+        ];
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0))?;
+        let address = listener.local_addr()?;
+        thread::spawn(move || {
+            for reply in replies {
+                let (mut stream, _) = listener.accept().unwrap();
+                stream.write_all(reply.as_bytes()).unwrap();
+                stream.shutdown(Shutdown::Write).unwrap();
+                // Closing with the request unread would reset the connection.
+                io::copy(&mut stream, &mut io::sink()).unwrap();
+            }
+        });
+        lose_and_recover(address, &mut io::sink())
+    }
+
+    #[test]
+    fn a_step_that_goes_wrong_fails_the_demo() {
+        run_against_stub("", true, 1).unwrap();
+        // The email's reply arrives, the provider did not accept the email, or
+        // the email was sent twice.
+        assert!(run_against_stub("HTTP/1.1 202 Accepted\r\n\r\n", true, 1).is_err());
+        assert!(run_against_stub("", false, 1).is_err());
+        assert!(run_against_stub("", true, 2).is_err());
+    }
 }

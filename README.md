@@ -50,17 +50,17 @@ See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs
 
 ## Quickstart: a lost acknowledgement
 
-See it first in one command. From a checkout with Rust 1.94 or newer, run:
+See it first in one command. The published alpha.10 image does not have this
+command yet, so run it from a checkout with Rust 1.94 or newer:
 
 ```sh
 cargo run --locked -- demo
 ```
 
-With an installed `sleepapi` binary, run `sleepapi demo`. It starts a temporary
-server on a free loopback port, sends one email whose reply is lost, reads the
-attempt's receipt to learn that the provider accepted it, and stops the server.
-It needs no Docker, `curl` or `jq`, and exits `0` only if every step behaves as
-shown:
+It starts a temporary server on a free loopback port, sends one email whose
+reply is lost, reads the attempt's receipt to learn that the provider accepted
+it, and stops the server. It needs no Docker, `curl` or `jq`, and exits `0` only
+if every step behaves as shown:
 
 ```text
 SleepAPI demo: a lost reply, recovered
@@ -74,8 +74,8 @@ SleepAPI demo: a lost reply, recovered
    Resending now would deliver the email twice if the provider has it.
 4. Read the attempt's receipt instead (GET /runs/{run_id}/receipts):
    outcome fault_injected, provider_accepted true.
-5. The provider accepted the email, so the worker marks it sent and does
-   not resend. SleepAPI captured 1 email (GET /runs/{run_id}/messages).
+5. The provider accepted the email, so your worker can mark it sent instead of
+   resending. SleepAPI captured 1 email (GET /runs/{run_id}/messages).
 6. Stopped the temporary server.
 
 PASS: the reply was lost, the receipt showed the email was accepted, and it was sent once.

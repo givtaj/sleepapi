@@ -12,8 +12,8 @@ SleepAPI demo: a lost reply, recovered
    Resending now would deliver the email twice if the provider has it.
 4. Read the attempt's receipt instead (GET /runs/{run_id}/receipts):
    outcome fault_injected, provider_accepted true.
-5. The provider accepted the email, so the worker marks it sent and does
-   not resend. SleepAPI captured 1 email (GET /runs/{run_id}/messages).
+5. The provider accepted the email, so your worker can mark it sent instead of
+   resending. SleepAPI captured 1 email (GET /runs/{run_id}/messages).
 6. Stopped the temporary server.
 
 PASS: the reply was lost, the receipt showed the email was accepted, and it was sent once.
