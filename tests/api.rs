@@ -611,6 +611,7 @@ async fn duration_limit_applies_after_resolving_a_preset_and_its_override() {
 async fn simulated_failures_have_status_specific_errors_and_retry_after_headers() {
     for (status, code, retryable) in [
         (400, "invalid_request", false),
+        (409, "conflict", false),
         (429, "rate_limited", true),
         (503, "service_unavailable", true),
         (504, "upstream_timeout", true),

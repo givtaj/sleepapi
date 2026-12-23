@@ -120,6 +120,7 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         let (status, error) = request(&app, "POST", &stale, media, payload).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(error["simulated"], false);
+        assert_eq!(error["error"]["reason"], "stale_generation");
     }
     let (_, empty) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
     assert_eq!(empty["messages"], json!([]));
