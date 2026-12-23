@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- `sleepapi --version` (or `-V`) prints the name and package version, without
+  starting the server.
 - In `@sleepapi/client`, `emailAttempts()` and `smsAttempts()` read every run in
   the test, so an SMS sent through the email handle now appears in
   `smsAttempts()`, and an email sent through the SMS handle in

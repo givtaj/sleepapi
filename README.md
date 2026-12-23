@@ -656,6 +656,9 @@ loopback; it is a local development tool with no authentication.
 `sleepapi healthcheck` requests `/health` from the server at `SLEEPAPI_ADDR`
 and exits `0` only when it answers `200`. The image's Docker health check uses it.
 
+`sleepapi --version` (or `-V`) prints the name and package version and exits.
+Releases 0.1.1-alpha.10 and earlier do not have it.
+
 Stateless simulation requests and recovery-run attempts share the same capacity
 pool. Run creation, inspection, reset, and deletion do not consume simulation
 slots. The limit counts waiting work,
