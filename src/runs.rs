@@ -412,9 +412,10 @@ impl RunStore {
         Ok(store)
     }
 
-    /// `run-` and 12 random digits, for a run created with `POST /runs`. The
-    /// keys of std's `RandomState` come from the operating system's random
-    /// source, so a restarted server does not hand out the IDs of the last one.
+    /// `run-` and 12 random digits, for a run created with `POST /runs`. std's
+    /// `RandomState` gives different numbers in each process, so a restarted
+    /// server does not hand out the IDs of the last one. It is not a secure
+    /// random source.
     fn new_id(&self) -> String {
         loop {
             let random = RandomState::new().build_hasher().finish();

@@ -24,7 +24,8 @@ use crate::web::random_u64;
 #[cfg(all(target_os = "wasi", target_env = "p2"))]
 use wasip2::random::random::get_random_u64 as random_u64;
 
-/// In native tests, std's `RandomState`, whose keys come from the operating system.
+/// In native tests, std's `RandomState`, which gives different numbers in each
+/// process. It is not a secure random source.
 #[cfg(not(any(
     all(target_arch = "wasm32", target_os = "unknown"),
     all(target_os = "wasi", target_env = "p2")
@@ -146,7 +147,7 @@ impl Service {
             if self.runs.len() >= 64 {
                 return Err(error(429, "live run limit reached"));
             }
-            let id = self.new_id();
+            let id = self.new_id(random_u64)?;
             self.runs.insert(
                 id.clone(),
                 Stored {
@@ -216,14 +217,16 @@ impl Service {
         }
     }
 
-    /// `run-` and 12 random digits that no stored run has.
-    fn new_id(&self) -> String {
-        loop {
-            let id = format!("run-{}", 100_000_000_000 + random_u64() % 900_000_000_000);
+    /// `run-` and 12 random digits that no stored run has. Gives up after 16
+    /// tries, so a random source that repeats itself cannot hang a request.
+    fn new_id(&self, mut random: impl FnMut() -> u64) -> Result<String, Reply> {
+        for _ in 0..16 {
+            let id = format!("run-{}", 100_000_000_000 + random() % 900_000_000_000);
             if !self.runs.contains_key(&id) {
-                return id;
+                return Ok(id);
             }
         }
+        Err(error(503, "could not choose a new run ID"))
     }
 
     pub fn finish(&mut self, token: Token, now_ms: f64, cancelled: bool) {
@@ -333,6 +336,23 @@ mod tests {
         let path = format!("/runs/{old_id}/messages");
         let reply = after.request("GET", &path, &[], 0.0, true, "").reply;
         assert_eq!(reply.unwrap().status, 404);
+    }
+
+    #[test]
+    fn a_random_source_that_repeats_itself_gets_503() {
+        let mut service = Service::default();
+        let id = service.new_id(|| 7).unwrap();
+        let run = MessageRun::new(vec![Step::response(202)]).unwrap();
+        service.runs.insert(
+            id,
+            Stored {
+                run,
+                expires_ms: 1.0,
+            },
+        );
+        let reply = service.new_id(|| 7).unwrap_err();
+        assert_eq!(reply.status, 503);
+        assert!(reply.body.contains("could not choose a new run ID"));
     }
 
     #[test]
