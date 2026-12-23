@@ -341,8 +341,8 @@ impl Run {
 
     fn check_generation(&self, generation: u64) -> Result<(), ApiError> {
         if self.generation != generation {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
+            return Err(ApiError::conflict(
+                "stale_generation",
                 "stale generation; inspect the run before retrying",
             ));
         }
@@ -727,8 +727,8 @@ async fn reset(
         let run = store.get_mut(&id)?;
         run.check_generation(request.generation)?;
         run.generation = run.generation.checked_add(1).ok_or_else(|| {
-            ApiError::new(
-                StatusCode::CONFLICT,
+            ApiError::conflict(
+                "generation_space_exhausted",
                 "generation space exhausted; create a new run",
             )
         })?;
@@ -886,14 +886,14 @@ pub(crate) async fn execute_attempt(
             run.check_generation(generation)?;
         }
         if run.attempts_started >= MAX_ATTEMPTS_PER_RUN {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
+            return Err(ApiError::conflict(
+                "attempt_budget_exhausted",
                 "run attempt budget exhausted; create a new run",
             ));
         }
         let Some(step) = run.sequence.get(run.generation_attempts).cloned() else {
-            return Err(ApiError::new(
-                StatusCode::CONFLICT,
+            return Err(ApiError::conflict(
+                "sequence_exhausted",
                 "sequence exhausted; reset the run before retrying",
             ));
         };
