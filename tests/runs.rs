@@ -308,6 +308,28 @@ async fn run_limits_defaults_and_creation_are_discoverable() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_handle_from_before_a_restart_is_not_found() {
+    let before = app();
+    let old = create(&before, zero_steps(&[200])).await;
+    let old_id = old["run_id"].as_str().unwrap();
+    let after = app();
+    let new = create(&after, zero_steps(&[200])).await;
+    let new_id = new["run_id"].as_str().unwrap();
+    for id in [old_id, new_id] {
+        let number = id.strip_prefix("run-").unwrap();
+        assert!(number.bytes().all(|byte| byte.is_ascii_digit()), "{id}");
+    }
+    assert_ne!(old_id, new_id);
+    let error = api_error(
+        after.clone().oneshot(attempt(old_id, 1)).await.unwrap(),
+        StatusCode::NOT_FOUND,
+    )
+    .await;
+    assert_eq!(error["error"]["message"], "run not found or expired");
+    assert_eq!(inspect(&after, new_id).await["attempts_started"], 0);
+}
+
+#[tokio::test(start_paused = true)]
 async fn recovery_sequences_are_isolated_finite_and_resettable() {
     let app = app();
     let first = create(&app, zero_steps(&[503, 503, 200])).await;

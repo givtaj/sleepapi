@@ -8,6 +8,15 @@
   `emailAttempts()`. Before, such a send appeared in neither list. Each list
   can be read without configuring its channel's sequence.
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
+- A run created with `POST /runs` now gets `run-` and a random 12-digit
+  number, such as `run-730148226915`, in place of the next number counted from
+  `run-1`. IDs no longer start again at `run-1` when SleepAPI restarts, so a
+  handle kept from before a restart gets HTTP 404 `run not found or expired`,
+  as for an expired run. Before, it could reach a new run with the same ID.
+  The IDs are not access control: anyone who sees one can still read, reset
+  or delete its run. The embedded WebAssembly and WASI HTTP builds make their
+  IDs the same way. Runs from a runs file keep the names the file gives them.
+  See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
 - `sleepapi demo` shows a lost reply and its recovery in one command, with no
   Docker, `curl` or `jq`. See the [quickstart](README.md#quickstart-a-lost-acknowledgement).
 

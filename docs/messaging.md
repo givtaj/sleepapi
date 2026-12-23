@@ -246,8 +246,9 @@ In JavaScript, wait for the worker and inspect its submissions before the
 `api.create_run(&steps).await?`, serialize `run.handle()` with `serde_json`,
 and call `run.delete().await?` after the worker finishes and the test inspects
 the captures. A native reset advances the generation, so a send using the old
-handle gets HTTP 409. An expired or deleted run returns HTTP 404. Discard handles
-when the server restarts because a new instance can reuse run IDs.
+handle gets HTTP 409. An expired or deleted run returns HTTP 404. Runs the
+clients create get random IDs, so a handle kept from before a server restart
+also gets HTTP 404. Discard handles when the server restarts.
 
 With the server running and Node.js and Cargo installed, run the acceptance
 test. It launches a Node.js worker and a Rust worker in separate child

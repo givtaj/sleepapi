@@ -14,7 +14,25 @@ struct Stored {
 #[derive(Default)]
 pub(crate) struct Service {
     runs: HashMap<String, Stored>,
-    next_id: u64,
+}
+
+// Web Crypto, in a browser or Node.js. std has no random source on this target.
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+use crate::web::random_u64;
+
+// WASI's random interface.
+#[cfg(all(target_os = "wasi", target_env = "p2"))]
+use wasip2::random::random::get_random_u64 as random_u64;
+
+/// In native tests, std's `RandomState`, which gives different numbers in each
+/// process. It is not a secure random source.
+#[cfg(not(any(
+    all(target_arch = "wasm32", target_os = "unknown"),
+    all(target_os = "wasi", target_env = "p2")
+)))]
+fn random_u64() -> u64 {
+    use std::hash::{BuildHasher, Hasher, RandomState};
+    RandomState::new().build_hasher().finish()
 }
 
 #[derive(Serialize)]
@@ -129,8 +147,7 @@ impl Service {
             if self.runs.len() >= 64 {
                 return Err(error(429, "live run limit reached"));
             }
-            self.next_id += 1;
-            let id = format!("run-{}", self.next_id);
+            let id = self.new_id(random_u64)?;
             self.runs.insert(
                 id.clone(),
                 Stored {
@@ -200,6 +217,18 @@ impl Service {
         }
     }
 
+    /// `run-` and 12 random digits that no stored run has. Gives up after 16
+    /// tries, so a random source that repeats itself cannot hang a request.
+    fn new_id(&self, mut random: impl FnMut() -> u64) -> Result<String, Reply> {
+        for _ in 0..16 {
+            let id = format!("run-{}", 100_000_000_000 + random() % 900_000_000_000);
+            if !self.runs.contains_key(&id) {
+                return Ok(id);
+            }
+        }
+        Err(error(503, "could not choose a new run ID"))
+    }
+
     pub fn finish(&mut self, token: Token, now_ms: f64, cancelled: bool) {
         if let Some(stored) = self.runs.get_mut(&token.run_id)
             && stored.expires_ms > now_ms
@@ -216,6 +245,15 @@ impl Service {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The `run_id` from the reply to `POST /runs`.
+    fn created_id(create: Action) -> String {
+        let reply = create.reply.unwrap();
+        assert_eq!(reply.status, 201);
+        let body: Value = serde_json::from_str(&reply.body).unwrap();
+        body["run_id"].as_str().unwrap().to_owned()
+    }
+
     #[test]
     fn rejects_invalid_media_syntax_and_nested_shapes_before_admission() {
         let mut service = Service::default();
@@ -241,16 +279,15 @@ mod tests {
             let action = service.request("POST", "/runs", body.as_bytes(), 0.0, true, media);
             assert_eq!(action.reply.unwrap().status, status, "{body}");
         }
-        let create = service.request(
+        let id = created_id(service.request(
             "POST",
             "/runs",
             br#"{"sequence":[{"status_code":202,"duration_ms":0}]}"#,
             0.0,
             true,
             "application/json",
-        );
-        assert_eq!(create.reply.unwrap().status, 201);
-        let path = "/runs/run-1/email";
+        ));
+        let path = &format!("/runs/{id}/email");
         for body in [
             r#"{"generation":1,"message":["to","subject","text"]}"#,
             r#"{"generation":1,"message":{"to":"a","to":"b","subject":"s","text":"t"}}"#,
@@ -276,20 +313,62 @@ mod tests {
     }
 
     #[test]
+    fn a_run_id_from_another_instance_is_not_found() {
+        let create = |service: &mut Service| {
+            created_id(service.request(
+                "POST",
+                "/runs",
+                br#"{"sequence":[{"status_code":202}]}"#,
+                0.0,
+                true,
+                "application/json",
+            ))
+        };
+        let mut before = Service::default();
+        let old_id = create(&mut before);
+        let mut after = Service::default();
+        let new_id = create(&mut after);
+        for id in [&old_id, &new_id] {
+            let number = id.strip_prefix("run-").unwrap();
+            assert!(number.bytes().all(|byte| byte.is_ascii_digit()), "{id}");
+        }
+        assert_ne!(old_id, new_id);
+        let path = format!("/runs/{old_id}/messages");
+        let reply = after.request("GET", &path, &[], 0.0, true, "").reply;
+        assert_eq!(reply.unwrap().status, 404);
+    }
+
+    #[test]
+    fn a_random_source_that_repeats_itself_gets_503() {
+        let mut service = Service::default();
+        let id = service.new_id(|| 7).unwrap();
+        let run = MessageRun::new(vec![Step::response(202)]).unwrap();
+        service.runs.insert(
+            id,
+            Stored {
+                run,
+                expires_ms: 1.0,
+            },
+        );
+        let reply = service.new_id(|| 7).unwrap_err();
+        assert_eq!(reply.status, 503);
+        assert!(reply.body.contains("could not choose a new run ID"));
+    }
+
+    #[test]
     fn old_delayed_send_cannot_recreate_expired_or_deleted_run() {
         let mut service = Service::default();
         for (i, delete) in [false, true].into_iter().enumerate() {
             let now = 100.0 * i as f64;
-            let create = service.request(
+            let id = created_id(service.request(
                 "POST",
                 "/runs",
                 br#"{"sequence":[{"status_code":202}],"ttl_ms":10}"#,
                 now,
                 true,
                 "application/json",
-            );
-            assert_eq!(create.reply.unwrap().status, 201);
-            let path = format!("/runs/run-{}", i + 1);
+            ));
+            let path = format!("/runs/{id}");
             let action = service.request(
                 "POST",
                 &format!("{path}/sms"),
