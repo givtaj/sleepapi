@@ -452,3 +452,21 @@ fn healthcheck_reports_whether_the_configured_server_answers() {
     let address = silent.local_addr().unwrap().to_string();
     assert_eq!(probe(address, &["healthcheck"]), Some(1));
 }
+
+#[test]
+fn version_prints_the_package_version_without_starting_the_server() {
+    for flag in ["--version", "-V"] {
+        // Reading the configuration would fail on this address.
+        let output = Server::command("not an address", 1_000)
+            .arg(flag)
+            .stderr(Stdio::piped())
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(0), "{flag}");
+        assert_eq!(
+            String::from_utf8(output.stdout).unwrap(),
+            concat!("sleepapi ", env!("CARGO_PKG_VERSION"), "\n"),
+        );
+        assert!(output.stderr.is_empty(), "{flag}");
+    }
+}

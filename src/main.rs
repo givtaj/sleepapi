@@ -20,6 +20,7 @@ const USAGE: &str = "Usage: sleepapi [healthcheck | demo]
 
 With no argument, start the server. Configure it with SLEEPAPI_* environment
 variables; SLEEPAPI_RUNS_FILE names a JSON file of runs to create at startup.
+`--version` or `-V` prints the name and version.
 `healthcheck` asks the server configured by SLEEPAPI_ADDR for GET /health and
 exits 0 only if it answers 200.
 `demo` shows a lost reply and its recovery on a temporary loopback server,
@@ -63,6 +64,15 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
         [Some("--help" | "-h")] => {
             // A closed pipe is not worth a panic.
             let _ = writeln!(io::stdout(), "{USAGE}");
+            return Ok(ExitCode::SUCCESS);
+        }
+        [Some("--version" | "-V")] => {
+            let _ = writeln!(
+                io::stdout(),
+                "{} {}",
+                env!("CARGO_PKG_NAME"),
+                env!("CARGO_PKG_VERSION")
+            );
             return Ok(ExitCode::SUCCESS);
         }
         _ => {
