@@ -1,3 +1,5 @@
+mod demo;
+
 use std::{
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpStream},
@@ -14,12 +16,14 @@ use tokio::{runtime::Builder, sync::oneshot};
 use tracing_appender::non_blocking::NonBlockingBuilder;
 use tracing_subscriber::EnvFilter;
 
-const USAGE: &str = "Usage: sleepapi [healthcheck]
+const USAGE: &str = "Usage: sleepapi [healthcheck | demo]
 
 With no argument, start the server. Configure it with SLEEPAPI_* environment
 variables; SLEEPAPI_RUNS_FILE names a JSON file of runs to create at startup.
 `healthcheck` asks the server configured by SLEEPAPI_ADDR for GET /health and
-exits 0 only if it answers 200.";
+exits 0 only if it answers 200.
+`demo` shows a lost reply and its recovery on a temporary loopback server,
+then stops the server. It ignores SLEEPAPI_* variables.";
 
 /// `EX_USAGE` from sysexits.h. Exit code 2 already means a forced shutdown.
 const USAGE_ERROR: u8 = 64;
@@ -43,6 +47,15 @@ fn run() -> Result<ExitCode, Box<dyn std::error::Error>> {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("sleepapi healthcheck failed for {address}: {error}");
+                    ExitCode::FAILURE
+                }
+            });
+        }
+        [Some("demo")] => {
+            return Ok(match demo::run(&mut io::stdout().lock()) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("sleepapi demo failed: {error}");
                     ExitCode::FAILURE
                 }
             });
