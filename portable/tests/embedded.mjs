@@ -25,6 +25,7 @@ test("the Node SDK runs against embedded Rust WASM, with independent email and S
     email: [{status:429,retryAfterSeconds:1,durationMs:0}, {status:202,body:{id:"email_123"},durationMs:0}],
     sms: [{status:202,fault:"accept_then_drop",durationMs:0},{status:202,fault:"connection_drop",durationMs:0}],
   }, async run => {
+    await api.checkRun(run.handle("email"));
     const first = await run.sendEmail(email);
     assert.equal(first.status,429);
     assert.equal(first.headers.get("retry-after"),"1");

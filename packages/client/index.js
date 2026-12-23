@@ -68,6 +68,21 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
     return sender(() => run);
   }
 
+  async function checkRun(handle, { signal = AbortSignal.timeout(5_000) } = {}) {
+    const { path, id, generation } = runCoordinates(handle);
+    // Every build has this route. The embedded and WASI builds have no GET /runs/{id}.
+    const response = await request(`${path}/receipts`, "GET", undefined, signal);
+    await checkControlResponse(response, "Check run");
+    const run = await response.json();
+    if (run?.run_id !== id || !Number.isInteger(run.generation)) {
+      throw new Error(`Check run ${id} got a reply that is not from SleepAPI`);
+    }
+    if (run.generation !== generation) {
+      throw new Error(`SleepAPI run ${id} generation ${generation} is stale: ` +
+        `the server has generation ${run.generation}`);
+    }
+  }
+
   async function withRun(config, callback) {
     const runs = new Map();
     let active = true;
@@ -143,5 +158,5 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
     if (errors.length > 1) throw new AggregateError(errors, "SleepAPI run or cleanup failed");
     return result;
   }
-  return { withRun, attachRun };
+  return { withRun, attachRun, checkRun };
 }
