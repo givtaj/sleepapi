@@ -42,6 +42,7 @@ test("WASI HTTP preserves the message and receipt across independent SDK calls",
     email:[{status:429,retryAfterSeconds:1,durationMs:0},{status:202,body:{id:"email_123"},durationMs:5}],
     sms:[{status:202,body:{id:"sms_123"},durationMs:0}],
   }, async run => {
+    await client.checkRun(run.handle("email"));
     const email = { to:"ada@example.test", subject:"Welcome", text:"Hello Ada" };
     const limited = await run.sendEmail(email);
     assert.equal(limited.status,429);

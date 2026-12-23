@@ -92,8 +92,11 @@ export interface SleepApi {
    * Attaching makes no request, so a stale or missing run shows at the first send.
    */
   attachRun(handle: RunHandle): AttachedSender;
-  /** Asks the server for the handle's run. Rejects if it is missing or at another generation. */
-  checkRun(handle: RunHandle): Promise<void>;
+  /**
+   * Resolves only if the server has the handle's run at its generation.
+   * Gives up after 5 seconds. Passing `signal` replaces that limit.
+   */
+  checkRun(handle: RunHandle, options?: { signal?: AbortSignal }): Promise<void>;
   withRun<T>(config: RunConfig, callback: (run: MessagingRun) => T | Promise<T>): Promise<T>;
 }
 

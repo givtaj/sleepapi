@@ -8,6 +8,7 @@ async function exerciseTypes(client: SleepApi, message: Email): Promise<string> 
     const handle: RunHandle = run.handle("email");
     const checked: Promise<void> = client.checkRun(handle);
     await checked;
+    await client.checkRun(handle, { signal: AbortSignal.timeout(1_000) });
     const sender: AttachedSender = client.attachRun(handle);
     const response: Response = await sender.sendEmail(message, { signal: new AbortController().signal });
     // @ts-expect-error The owner inspects captured attempts.
