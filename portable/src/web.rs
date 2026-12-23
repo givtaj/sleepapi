@@ -34,3 +34,15 @@ impl EmbeddedService {
         Ok(())
     }
 }
+
+#[wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = crypto, js_name = getRandomValues)]
+    fn get_random_values(bytes: &mut [u8]);
+}
+
+pub(crate) fn random_u64() -> u64 {
+    let mut bytes = [0; 8];
+    get_random_values(&mut bytes);
+    u64::from_le_bytes(bytes)
+}
