@@ -50,8 +50,7 @@ See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs
 
 ## Quickstart: a lost acknowledgement
 
-See it first in one command. You need Docker in Linux-container mode, but
-neither `curl` nor `jq`:
+See it first in one command. All it needs is Docker in Linux-container mode:
 
 ```sh
 docker run --rm ghcr.io/givtaj/sleepapi:0.1.1-alpha.11 demo

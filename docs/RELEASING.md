@@ -227,9 +227,9 @@ Use this checklist for each release and include the final results in its notes:
 
 5. **Publish the approved GitHub release using the tested tag.** Use the tag as
    the title, summarize the changes and limits, and link the README's Docker
-   instructions. Alpha.1 to alpha.6 were marked as prereleases; alpha.7 to
-   alpha.11 were published as full releases, and the newest one carries the
-   `Latest` label. Do not tick the prerelease box unless the owner asks for it.
+   instructions. Alpha.1 to alpha.6 were marked as prereleases; releases
+   since alpha.7 are full releases, and the newest one carries the `Latest`
+   label. Do not tick the prerelease box unless the owner asks for it.
    [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
    Publishing the release starts `container-images.yml` and `npm-client.yml`.
    After both succeed and the image pulls anonymously, move every pin to the
