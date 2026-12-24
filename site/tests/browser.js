@@ -91,7 +91,7 @@ async function exercise(mobile) {
     // Install only the client, so an SDK the project already uses keeps its version and place.
     async function checkInstall() {
       assert.equal((await page.textContent("#cmd-npm")).trim(),
-        "npm install --save-dev @sleepapi/client@0.1.1-alpha.10");
+        "npm install --save-dev @sleepapi/client@0.1.1-alpha.11");
     }
 
     async function checkAnchors() {

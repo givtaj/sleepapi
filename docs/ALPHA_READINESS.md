@@ -1,8 +1,25 @@
 # SleepAPI alpha readiness
 
-Current release: **`0.1.1-alpha.10` — published on 19 December 2026**, as a
+Current release: **`0.1.1-alpha.11` — published on @@DATE@@**, as a
 prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
 `@sleepapi/client` npm package, and source.
+
+## Alpha.11 release scope and verification
+
+Alpha.11 adds `sleepapi demo`, `sleepapi --version` and `checkRun()` in
+`@sleepapi/client`, gives runs made with `POST /runs` random IDs, and has three
+changes that can break an existing script or test; see the
+[changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`@@COMMIT@@`](https://github.com/givtaj/sleepapi/commit/@@COMMIT@@).
+[Main CI run @@MAIN_CI_RUN@@](https://github.com/givtaj/sleepapi/actions/runs/@@MAIN_CI_RUN@@)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/@@IMAGE_RUN@@) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/@@NPM_RUN@@) release
+workflows succeeded. @@CHECKS@@ The
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11)
+record the results.
 
 ## Alpha.10 release scope and verification
 

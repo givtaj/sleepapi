@@ -78,7 +78,7 @@ to send again.
 Start the server in one terminal.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 Leave the server running on `http://127.0.0.1:3000`. To run the current source
@@ -210,7 +210,7 @@ await connect(baseUrl).withRun({
 ```
 
 The handle contains `run_id` and `generation`, for example
-`{"run_id":"run-1","generation":1}`. Pass the service URL separately. A Node.js
+`{"run_id":"run-730148226915","generation":1}`. Pass the service URL separately. A Node.js
 or TypeScript worker reads the handle at startup and injects the sender into
 its normal job handler. `attachRun()` makes no request, so a stale or missing
 run shows only at the first send. To find it at startup, call
@@ -308,7 +308,7 @@ sequence in admission order. Separate runs isolate independent workers.
 | --- | --- |
 | `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}`. `text` or `html` is required. `to`, `cc`, `bcc` and `reply_to` take one address or a list of up to 50 |
 | `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}`. `text` or a `media_urls` list is required |
-| `GET /runs/{id}/messages` | `{"run_id":"run-1","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
+| `GET /runs/{id}/messages` | `{"run_id":"run-730148226915","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
 | `GET /runs/{id}/receipts` | Server-side result for each recent attempt, including the injection stage and simulated acceptance where applicable |
 | `POST /runs/{id}/reset` | Supply the current generation, then use the returned generation. Reset clears captures and receipts |
 | `DELETE /runs/{id}` | Release the run and its diagnostic data |

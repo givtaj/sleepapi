@@ -1,8 +1,8 @@
 # Releasing SleepAPI
 
-The current release is **`0.1.1-alpha.10` — published on 19 December 2026**;
-see its [scope](ALPHA_READINESS.md#alpha10-release-scope-and-verification) and
-[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10).
+The current release is **`0.1.1-alpha.11` — published on @@DATE@@**;
+see its [scope](ALPHA_READINESS.md#alpha11-release-scope-and-verification) and
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11).
 The last source-only prerelease, `0.1.1-alpha.6` (25 November 2026), combined
 the four fixes from PR #26 and the lost-final-reply change from PR #27; see its
 [release scope](ALPHA_READINESS.md#alpha6-release-scope-and-verification).
@@ -228,7 +228,7 @@ Use this checklist for each release and include the final results in its notes:
 5. **Publish the approved GitHub release using the tested tag.** Use the tag as
    the title, summarize the changes and limits, and link the README's Docker
    instructions. Alpha.1 to alpha.6 were marked as prereleases; alpha.7 to
-   alpha.10 were published as full releases, and the newest one carries the
+   alpha.11 were published as full releases, and the newest one carries the
    `Latest` label. Do not tick the prerelease box unless the owner asks for it.
    [GitHub provides source archives](https://docs.github.com/en/repositories/releasing-projects-on-github/about-releases).
    Publishing the release starts `container-images.yml` and `npm-client.yml`.
