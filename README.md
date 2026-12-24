@@ -176,14 +176,16 @@ and after a lost reply. Use SleepAPI, a local stand-in for the provider's HTTP A
 https://github.com/givtaj/sleepapi
 It does not speak SMTP. If the worker does, stop and tell me.
 
-The test must not be able to reach the real provider or the project's real messages. In
-it, use made-up credentials and recipients, and an empty database and queue that no other
-worker reads, even if the environment has real ones. Stop before any send if the
-provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
+The test must not be able to reach the real provider, any other live service (such as
+webhooks), or the project's real messages. In it, use made-up credentials and recipients,
+and an empty database and queue that no other worker reads, even if the environment has
+real ones. Stop before any send if the provider's base URL is not on 127.0.0.1. If the
+worker runs only in a container, stop and tell me. Do not change how the worker behaves.
 
 1. Find the code that sends one message, and what happens when a send fails. The test
-   must be able to set the provider's base URL, the database and the queue. If it cannot,
-   make only that configurable and keep today's values as the default.
+   must be able to set the address of the provider and of any other live service, the
+   database and the queue. If it cannot, make only that configurable and keep today's
+   values as the default.
 2. Start SleepAPI, and wait until http://127.0.0.1:3000/health answers {"status":"ok"}.
    If port 3000 is taken, use another host port, here and below.
    docker run --rm -d -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
@@ -197,21 +199,22 @@ provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
      {"status_code":200,"duration_ms":0,"fixture":{"body":"{\"id\":\"second-copy\"}"}}
    ]}
    Send 1 is rate-limited. Send 2 is accepted, but the connection closes before the reply.
-   Give the bodies the shape that the provider returns. The run lives for one hour, the
-   maximum.
+   Shape the bodies as the provider returns them. The run lives for one hour, the maximum.
 4. The answer has a run_id. Set the worker's base URL to
    http://127.0.0.1:3000/runs/RUN_ID/http/latest
-   It takes any path, and every request takes the next step. If the worker makes other
-   requests too, such as a login or a status lookup, give each its own step with a fitting
-   reply (after send 2, a lookup finds the message), count them in the test, and subtract
-   them in step 6.
+   It takes any path, and every request takes the next step. If the worker falls back to
+   a second provider, give that one the same base URL. If it makes other requests too,
+   such as a login or a status lookup, give each its own step with a fitting reply (after
+   send 2, a lookup finds the message). The list in step 6 does not show which request was
+   which, so count these where the worker makes them, on each test run, but not those that
+   SleepAPI refuses with 409.
 5. Let the worker process one message as in production, with real timers and its own
-   retries, including those of its queue or scheduler. Meanwhile, read
-   http://127.0.0.1:3000/runs/RUN_ID/receipts every 0.05 seconds and note when each entry
-   of its "receipts" list appears. There is one entry for each request.
-6. When the worker is done, read the list once more, then DELETE
-   http://127.0.0.1:3000/runs/RUN_ID, because SleepAPI holds at most 64 runs. Count the
-   sends:
+   retries, including those of its queue or scheduler.
+6. The worker is done when no further try is planned, also not by its queue or scheduler.
+   A test that has to stop before then fails with "not finished" and never passes. When
+   the worker is done, read http://127.0.0.1:3000/runs/RUN_ID/receipts. Its "receipts"
+   list has one entry for each request. Then DELETE http://127.0.0.1:3000/runs/RUN_ID,
+   because SleepAPI holds at most 64 runs. Count the sends, without the other requests:
    0: no send arrived. Fix the test.
    1: fail. The worker did not try again after the rate limit.
    2: pass. It tried again, and sent no second copy after the lost reply. If it stopped
@@ -219,14 +222,12 @@ provider's base URL is not on 127.0.0.1. Do not change how the worker behaves.
    3: fail. It sent a second copy after the lost reply. Later sends are refused and not
       listed. A second copy is safe only if both carry the same idempotency key and the
       provider honors it. SleepAPI does not record that header, so check the code and the
-      provider's docs. If it is safe, 3 passes too: tell me that the test cannot check the
-      key.
-   The test also fails if send 2 came less than 0.9 seconds after send 1, because the
-   worker then ignored Retry-After: 1.
+      provider's docs. If it is safe, 3 passes too: tell me the test cannot check the key.
 7. Run the test, stop the container if you started it, and tell me what the worker did and
-   what it recorded for the message. A failing test is a result: leave it failing, explain
-   why, suggest the smallest fix, and change the worker only when I say so. The test says
-   nothing about the real provider.
+   what it recorded for the message. Say from its code whether it waits as long as a
+   Retry-After header asks, because the test does not check that. A failing test is a
+   result: leave it failing, explain why, suggest the smallest fix, and change the worker
+   only when I say so. The test says nothing about the real provider.
 ```
 
 To set it up by hand instead:
