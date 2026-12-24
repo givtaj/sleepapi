@@ -94,6 +94,12 @@ async function exercise(mobile) {
         "npm install --save-dev @sleepapi/client@0.1.1-alpha.10");
     }
 
+    // One release moves both pins, so neither command is left on an old image.
+    async function checkImages() {
+      const image = async id => (await page.textContent(id)).match(/ghcr\.io\/givtaj\/sleepapi:\S+/)[0];
+      assert.equal(await image("#cmd-demo"), await image("#cmd-docker"));
+    }
+
     async function checkAnchors() {
       const bad = await page.evaluate(() => [...document.links]
         .filter(link => link.hash && link.pathname === location.pathname &&
@@ -113,6 +119,7 @@ async function exercise(mobile) {
     assert.match(await page.innerText(".tally-check"), /^1\s+Sent exactly once\b/);
     assert.match(await page.innerText(".trust"), /Open source[\s\S]*Nothing leaves it/);
     await checkInstall();
+    await checkImages();
     await activate("#play");
     if (!mobile) {
       await page.waitForSelector("#play.pause");
