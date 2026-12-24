@@ -862,6 +862,14 @@ async fn lifetime_attempt_budget_survives_resets() {
                 StatusCode::OK
             );
         }
+        if generation == 16 {
+            // The steps are used up too, but a reset would not help.
+            run_conflict(
+                app.clone().oneshot(attempt(id, 16)).await.unwrap(),
+                "attempt_budget_exhausted",
+            )
+            .await;
+        }
         reset(&app, id, generation).await;
     }
     run_conflict(

@@ -324,23 +324,25 @@ rejects creation with `429` and error code `rate_limited`. Shared
 simulation-capacity rejection returns `429` with error code `capacity_exceeded`.
 Both `429` responses carry `Retry-After: 1`.
 
-In releases after alpha.11, `error.reason` tells the run-state `409` errors
-apart; the embedded WebAssembly and WASI HTTP builds do not have this field.
-Later releases can add reasons, so treat an unknown or missing one as a plain
-`conflict`.
+The server's run-state `409` errors all have the error code `conflict`. In
+releases after alpha.11, `error.reason` tells them apart. Later releases can add
+reasons, so treat an unknown or missing one as a plain `conflict`. The embedded
+WebAssembly and WASI HTTP builds have neither `error.code` nor `error.reason`.
 
 | `error.reason` | What happened | What to do next |
 | --- | --- | --- |
 | `stale_generation` | The request names a generation that is not the run's current one | Read the run and use its `generation` for new requests. Do not resend a request from before the reset |
-| `sequence_exhausted` | Every step of the current generation is used | Reset the run, or create one with more steps |
+| `sequence_exhausted` | Every step of the current generation is used | If your client should have stopped by now, this extra request is the fault. Otherwise reset the run, which clears its receipts and messages, or create one with more steps |
 | `attempt_budget_exhausted` | The run has used its 1,024 lifetime attempts | Create a new run, or restart SleepAPI if the run comes from a runs file |
 | `generation_space_exhausted` | The run cannot be reset again | Create a new run, or restart SleepAPI if the run comes from a runs file |
 
 For attempts, JSON validation happens first, then shared-capacity admission,
 then run lookup and generation/budget checks. When every simulation slot is busy,
 `429` therefore takes precedence over a missing-run `404` or a run-state `409`.
-None of these rejections consumes a sequence position. API errors have
-`simulated: false`, distinct from a selected simulated `503` or other failure.
+When the lifetime attempts and the steps are both used up, the reason is
+`attempt_budget_exhausted`. None of these rejections consumes a sequence
+position. API errors have `simulated: false`, distinct from a selected simulated
+`503` or other failure.
 
 From alpha.4, optional [fixtures and transport faults](response-fixtures.md)
 extend recovery steps while keeping diagnostics in separate bounded receipts.
