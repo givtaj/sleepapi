@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.1-alpha.11 — 2026-12-24
+## 0.1.1-alpha.11 — 2026-12-25
 
 One command shows a lost reply and its recovery, and a JavaScript or TypeScript worker can check its run handle before it sends.
 
