@@ -43,7 +43,10 @@ What changed:
   `smsAttempts()`, and an email sent through the SMS handle in
   `emailAttempts()`. Before, such a send appeared in neither list. Each list
   can be read without configuring its channel's sequence. The server still keeps
-  only the 32 newest sends of each run, so older ones are in neither list.
+  only the 32 newest sends of each run, so older ones are in neither list. A send
+  after the last scripted step of the run it goes to gets HTTP 409 and is in
+  neither list, as before. To catch an extra send, script one step more than your
+  worker should use.
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
 - `sleepapi --version` (or `-V`) prints the name and package version, without
   starting the server.
