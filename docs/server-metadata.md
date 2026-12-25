@@ -95,6 +95,7 @@ that does not understand the schema must treat capability support as unknown.
 | `accept_then_drop` | Available since alpha.6 and `true` only through the same HTTP/1.1 listener. Records simulated acceptance before dropping the final response. |
 | `truncated_response` | `true` only when this metadata request uses HTTP/1.1 through the instrumented `FaultListener` |
 | `runs_file` | Current source creates the runs in `SLEEPAPI_RUNS_FILE` at startup; see [Load runs from a file at startup](recovery-runs.md#load-runs-from-a-file-at-startup). Earlier builds omit this capability. It says the server supports the setting, not that a file was loaded |
+| `idempotency_keys` | Releases after alpha.11 record the `Idempotency-Key` of an attempt and answer a [Resend retry with the same key](messaging.md#retry-a-resend-email-with-the-same-idempotency-key) as the first send. Earlier builds omit this capability |
 | `persistent_runs` | `false`; runs and receipts are process-local and lost on restart. A runs file recreates its runs at each start without saving their state |
 
 Transport-fault capability values describe the path used by the metadata
