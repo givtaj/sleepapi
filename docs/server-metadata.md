@@ -25,8 +25,7 @@ From a second terminal in a checkout containing this guide:
 
 ```sh
 curl --http1.1 -i http://127.0.0.1:3000/metadata
-python3 examples/check-capability.py \
-  --base-url http://127.0.0.1:3000 --capability recovery_runs
+python3 examples/check-capability.py --base-url http://127.0.0.1:3000 --capability recovery_runs
 ```
 
 The Python example requires Python 3.9 or newer and uses only its standard
