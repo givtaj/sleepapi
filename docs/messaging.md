@@ -144,6 +144,7 @@ await api.withRun({
   email: [
     { status: 429, retryAfterSeconds: 1 },
     { status: 202, body: { id: "email_123" } },
+    { status: 503 }, // A third step makes an accidental extra send visible.
   ],
 }, async run => {
   const worker = createWelcomeEmailWorker({ sendEmail: run.sendEmail });
@@ -197,7 +198,11 @@ import { connect } from "./packages/client/index.js";
 const exec = promisify(execFile);
 const baseUrl = process.env.SLEEPAPI_BASE_URL ?? "http://127.0.0.1:3000";
 await connect(baseUrl).withRun({
-  email: [{ status: 429, retryAfterSeconds: 1 }, { status: 202, body: { id: "email_123" } }],
+  email: [
+    { status: 429, retryAfterSeconds: 1 },
+    { status: 202, body: { id: "email_123" } },
+    { status: 503 }, // A third step makes an accidental extra send visible.
+  ],
 }, async run => {
   const { stdout } = await exec(process.execPath, ["examples/messaging-js/standalone-worker.mjs"], {
     env: { ...process.env, SLEEPAPI_BASE_URL: baseUrl, SLEEPAPI_RUN: JSON.stringify(run.handle("email")) },
