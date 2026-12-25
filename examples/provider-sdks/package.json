@@ -3,9 +3,11 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node example.mjs"
+    "test": "node example.mjs && node aws.mjs"
   },
   "dependencies": {
+    "@aws-sdk/client-sesv2": "3.1192.0",
+    "@aws-sdk/client-sns": "3.1192.0",
     "resend": "6.42.0",
     "twilio": "6.4.0"
   }
