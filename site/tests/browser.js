@@ -94,12 +94,6 @@ async function exercise(mobile) {
         "npm install --save-dev @sleepapi/client@0.1.1-alpha.11");
     }
 
-    // A release moves both pins. This fails when one is forgotten.
-    async function checkDemoCommand() {
-      const [image] = (await page.textContent("#cmd-docker")).match(/ghcr\.io\/givtaj\/sleepapi:\S+/);
-      assert.equal(await page.textContent("#cmd-demo"), `docker run --rm ${image} demo`);
-    }
-
     async function checkAnchors() {
       const bad = await page.evaluate(() => [...document.links]
         .filter(link => link.hash && link.pathname === location.pathname &&
@@ -119,7 +113,11 @@ async function exercise(mobile) {
     assert.match(await page.innerText(".tally-check"), /^1\s+Sent exactly once\b/);
     assert.match(await page.innerText(".trust"), /Open source[\s\S]*Nothing leaves it/);
     await checkInstall();
-    await checkDemoCommand();
+    // In one line, because Windows PowerShell and cmd don't join lines that end in "\".
+    const server = await page.textContent("#cmd-docker");
+    assert.match(server, /^docker run --rm --name sleepapi -p 127\.0\.0\.1:3000:3000 ghcr\.io\/givtaj\/sleepapi:\S+$/);
+    // A release moves every pin. This fails when one is forgotten.
+    assert.equal(await page.textContent("#cmd-demo"), `docker run --rm ${server.split(" ").pop()} demo`);
     // An older Resend SDK ignores baseUrl and sends real email, so the warning comes before the promise.
     assert.match(await page.innerText("body"),
       /Node SDK must be version 6\.12\.4 or newer[\s\S]*no real email or SMS is sent/);
@@ -180,6 +178,7 @@ async function exercise(mobile) {
     await page.goto(new URL(guide, origin).href);
     await checkAnchors();
     await checkInstall();
+    assert.equal(await page.textContent("#cmd-docker"), server);
     assert.match(await page.innerText("body"), /Node SDK must be version 6\.12\.4 or newer/);
     await checkCopyButtons();
     // If the clipboard is unavailable, selecting plain command text still works.
