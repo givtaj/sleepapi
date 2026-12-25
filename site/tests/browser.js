@@ -94,10 +94,10 @@ async function exercise(mobile) {
         "npm install --save-dev @sleepapi/client@0.1.1-alpha.11");
     }
 
-    // One release moves both pins, so neither command is left on an old image.
-    async function checkImages() {
-      const image = async id => (await page.textContent(id)).match(/ghcr\.io\/givtaj\/sleepapi:\S+/)[0];
-      assert.equal(await image("#cmd-demo"), await image("#cmd-docker"));
+    // A release moves both pins. This fails when one is forgotten.
+    async function checkDemoCommand() {
+      const [image] = (await page.textContent("#cmd-docker")).match(/ghcr\.io\/givtaj\/sleepapi:\S+/);
+      assert.equal(await page.textContent("#cmd-demo"), `docker run --rm ${image} demo`);
     }
 
     async function checkAnchors() {
@@ -119,7 +119,7 @@ async function exercise(mobile) {
     assert.match(await page.innerText(".tally-check"), /^1\s+Sent exactly once\b/);
     assert.match(await page.innerText(".trust"), /Open source[\s\S]*Nothing leaves it/);
     await checkInstall();
-    await checkImages();
+    await checkDemoCommand();
     // An older Resend SDK ignores baseUrl and sends real email, so the warning comes before the promise.
     assert.match(await page.innerText("body"),
       /Node SDK must be version 6\.12\.4 or newer[\s\S]*no real email or SMS is sent/);

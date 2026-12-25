@@ -150,8 +150,8 @@
           <p class="eyebrow">Docker + Node.js</p>
           <h2 id="run-heading">Run locally<span class="accent">.</span></h2>
           <p>Keep the Resend or Twilio SDK you already use and point it at SleepAPI. Resend&rsquo;s Node SDK must be version 6.12.4 or newer. Older versions ignore the <code>baseUrl</code> option and send to Resend itself. Use a made-up key in tests. No provider account, no hosted service, and no real email or SMS is sent.</p>
-          <p>To see a lost reply first, Docker with Linux containers (AMD64 or ARM64) is all you need. The demo sends one made-up email, loses the reply, then reads the receipt: the provider accepted the email. The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> shows the same lost reply by hand, after a rate limit.</p>
-          <p>Steps 1 to 3 are for a Node.js 20+ project that already sends with the Resend or Twilio SDK. Start the server, install the client and save one example as <code>worker.mjs</code>. Then run <code>node worker.mjs</code> in a second terminal.</p>
+          <p>To see a lost reply first, Docker with Linux containers (AMD64 or ARM64) is all you need. The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> shows the same lost reply by hand, after a rate limit.</p>
+          <p>Steps 1 to 3 also need a Node.js 20+ project that already sends with the Resend or Twilio SDK. Start the server. In a second terminal, install the client, save one example as <code>worker.mjs</code> and run <code>node worker.mjs</code>.</p>
           <a class="inline-link" href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK examples <span aria-hidden="true">↗</span></a>
         </div>
         <div class="command-stack">
