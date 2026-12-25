@@ -244,6 +244,8 @@ handle selects one run. Email and SMS sent through the same handle consume its
 steps in admission order. In JavaScript, `emailAttempts()` and `smsAttempts()`
 return the named channel's captures from every run in the test, the email run
 first, so an SMS sent through the email handle appears in `smsAttempts()`.
+A send after a run's last scripted step gets HTTP 409 and is in neither list.
+To catch an extra send, script one step more than your worker should use.
 Attempt numbers count admissions on each run. `emailReceipts()` and
 `smsReceipts()` include all admissions on that channel's run.
 
