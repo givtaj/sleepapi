@@ -1,31 +1,60 @@
 # Changelog
 
-## Unreleased
+## 0.1.1-alpha.11 — 2026-12-25
 
-- `sleepapi --version` (or `-V`) prints the name and package version, without
-  starting the server.
+One command shows a lost reply and its recovery, and a JavaScript or TypeScript worker can check its run handle before it sends.
+
+Three changes can break something you wrote:
+
+- **A script or test that expects the run IDs `run-1`, `run-2` and so on.** Runs
+  made with `POST /runs` now get random IDs, so read `run_id` from the response
+  instead. `@sleepapi/client` and the Rust HTTP client already do that, and runs
+  from a runs file keep their names.
+- **In TypeScript, a hand-written object typed as `SleepApi`, such as a test
+  double.** The type now has `checkRun()`, so add that method to your object.
+- **A test that sends an SMS through the email handle, or an email through the
+  SMS handle, and counts the attempts.** `smsAttempts()` and `emailAttempts()`
+  now include those sends, so update the lists your test expects.
+
+What changed:
+
+- `sleepapi demo` shows a lost reply and its recovery in one command. It starts
+  its own temporary server on your machine, sends it one made-up email and stops
+  it again. No real email goes out, and it does not test your own program. From a
+  checkout with Rust 1.94 or newer, run `cargo run --locked -- demo`; that needs
+  no Docker, `curl` or `jq`.
+  See the [quickstart](README.md#quickstart-a-lost-acknowledgement).
+- In `@sleepapi/client`, `checkRun(handle)` resolves only if the server has the
+  handle's run at its generation, so a worker can find a stale handle before its
+  first send. It gives up after 5 seconds; passing `{ signal }` replaces that
+  limit. `attachRun()` is unchanged and does not call `checkRun()` for you.
+- A run created with `POST /runs` now gets `run-` and a random 12-digit
+  number, such as `run-730148226915`. IDs no longer start again at `run-1` when
+  SleepAPI restarts, so a handle kept from before a restart gets HTTP 404
+  `run not found or expired`, as for an expired run. Before, it could reach a
+  new run with the same ID. The IDs are not access control: anyone who sees one
+  can still read, reset or delete its run. The embedded WebAssembly and WASI
+  HTTP builds make their IDs the same way. Runs from a runs file keep the names
+  the file gives them, so a handle kept from before a restart can still reach the
+  run that the restart creates again.
+  See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
 - In `@sleepapi/client`, `emailAttempts()` and `smsAttempts()` read every run in
   the test, so an SMS sent through the email handle now appears in
   `smsAttempts()`, and an email sent through the SMS handle in
   `emailAttempts()`. Before, such a send appeared in neither list. Each list
-  can be read without configuring its channel's sequence.
+  can be read without configuring its channel's sequence. The server still keeps
+  only the 32 newest sends of each run, so older ones are in neither list. A send
+  after the last scripted step of the run it goes to gets HTTP 409 and is in
+  neither list, as before. To catch an extra send, script one step more than your
+  worker should use.
   See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
-- A run created with `POST /runs` now gets `run-` and a random 12-digit
-  number, such as `run-730148226915`, in place of the next number counted from
-  `run-1`. IDs no longer start again at `run-1` when SleepAPI restarts, so a
-  handle kept from before a restart gets HTTP 404 `run not found or expired`,
-  as for an expired run. Before, it could reach a new run with the same ID.
-  The IDs are not access control: anyone who sees one can still read, reset
-  or delete its run. The embedded WebAssembly and WASI HTTP builds make their
-  IDs the same way. Runs from a runs file keep the names the file gives them.
-  See [Give a separate worker an existing run](docs/messaging.md#give-a-separate-worker-an-existing-run).
-- `sleepapi demo` shows a lost reply and its recovery in one command, with no
-  Docker, `curl` or `jq`. See the [quickstart](README.md#quickstart-a-lost-acknowledgement).
-- In `@sleepapi/client`, `checkRun(handle)` resolves only if the server has the
-  handle's run at its generation, so a worker can find a stale handle before its
-  first send. It gives up after 5 seconds; passing `{ signal }` replaces that
-  limit. `attachRun()` is unchanged. In the TypeScript types, `SleepApi` gains
-  `checkRun()`, so a hand-written object typed as `SleepApi` must add it.
+- `sleepapi --version` (or `-V`) prints the name and package version, without
+  starting the server.
+- The server is built with newer versions of four libraries. `serde_json` 1.0.157
+  fixes the advisories RUSTSEC-2026-0649, RUSTSEC-2026-0650 and
+  RUSTSEC-2026-0659, and `tokio` 1.53.3 fixes RUSTSEC-2026-0386. `serde` 1.0.230
+  and `pin-project-lite` 0.2.19 replace versions that were withdrawn from
+  crates.io.
 
 ## 0.1.1-alpha.10 — 2026-12-19
 

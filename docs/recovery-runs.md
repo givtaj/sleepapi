@@ -53,11 +53,11 @@ Creation, inspection, and reset return the same summary fields:
 Save the returned `run_id` and `generation`. Attempts and resets both take a JSON
 object with a named `generation` field, such as `{"generation":1}`. Current-source
 builds reject a positional array such as `[1]` with `422` before changing the run.
-The examples below use `run-1` and
-`1`; replace them with the values returned by your server.
+The examples below use `run-730148226915`
+and `1`; replace them with the values returned by your server.
 
 ```sh
-RUN_ID=run-1
+RUN_ID=run-730148226915
 GENERATION=1
 ```
 
@@ -219,7 +219,7 @@ container. The container can stay read-only:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 --read-only \
   -v "$PWD/runs.json:/etc/sleepapi/runs.json:ro" \
   -e SLEEPAPI_RUNS_FILE=/etc/sleepapi/runs.json \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 The image runs as user 65532, so the file must be readable by all users
