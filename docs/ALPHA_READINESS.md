@@ -1,8 +1,28 @@
 # SleepAPI alpha readiness
 
-Current release: **`0.1.1-alpha.10` — published on 19 December 2026**, as a
+Current release: **`0.1.1-alpha.11` — published on 25 December 2026**, as a
 prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
 `@sleepapi/client` npm package, and source.
+
+## Alpha.11 release scope and verification
+
+Alpha.11 adds `sleepapi demo`, `sleepapi --version` and `checkRun()` in
+`@sleepapi/client`, gives runs made with `POST /runs` random IDs, and has three
+changes that can break an existing script or test; see the
+[changelog](../CHANGELOG.md).
+
+The tag resolves to
+[`fea12ba649cefb7c5964a2008c025a0b32e20965`](https://github.com/givtaj/sleepapi/commit/fea12ba649cefb7c5964a2008c025a0b32e20965).
+[Main CI run 51766491772](https://github.com/givtaj/sleepapi/actions/runs/51766491772)
+passed all five jobs on that commit, and the
+[image](https://github.com/givtaj/sleepapi/actions/runs/51767928094) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/51767928195) release
+workflows succeeded. [CI on the tag](https://github.com/givtaj/sleepapi/actions/runs/51767089735)
+passed the Docker build and smoke on Linux AMD64 and ARM64 and the lost-reply
+check with the installed binary on Linux AMD64. Nothing was built on macOS from
+the tag. The
+[release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11)
+record the results.
 
 ## Alpha.10 release scope and verification
 
@@ -344,9 +364,9 @@ capacity remain unverified.
 
 ## Current next step
 
-Alpha.10 is published. Use the README quickstart with the prebuilt image and
-collect feedback from notification-worker tests within the documented platform
-limits. Future source changes need a new version and the gates in
+Use the README quickstart with the prebuilt image and collect feedback from
+notification-worker tests within the documented platform limits. Future source
+changes need a new version and the gates in
 [Releasing](RELEASING.md#release-sequence).
 
 Keep earlier tags and historical release evidence immutable. These synthetic
