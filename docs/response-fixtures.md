@@ -24,7 +24,9 @@ Use the returned `run_id` and `generation` with
 `POST /runs/{run_id}/attempts`. The first response has status `503`, a 50 ms
 requested wait, and the exact body `{ "ready": false }` followed by a newline.
 It includes `Retry-After: 3`. The second returns `ready` followed by a newline.
-Omitting `fixture` preserves the existing simulation JSON response.
+Omitting `fixture` preserves the existing simulation JSON response. In releases
+after alpha.11, the routes for the [AWS SDK](messaging.md#send-with-the-aws-sdk)
+give AWS's answer instead.
 
 | Field | Contract |
 | --- | --- |

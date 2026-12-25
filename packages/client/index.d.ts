@@ -90,7 +90,11 @@ export interface AttachedSender {
 export interface MessagingRun extends AttachedSender {
   /** Copy the handle for the configured channel while the withRun callback is active. */
   handle(channel: "email" | "sms"): RunHandle;
-  providerBaseUrl(provider: "resend" | "twilio"): string;
+  /**
+   * The address for the provider's own SDK. `ses` and `sns` are the email and SMS
+   * services of AWS, and need a SleepAPI server newer than alpha.11.
+   */
+  providerBaseUrl(provider: "resend" | "twilio" | "ses" | "sns"): string;
   emailAttempts(): Promise<Attempt<"email", Email>[]>;
   smsAttempts(): Promise<Attempt<"sms", Sms>[]>;
   emailReceipts(): Promise<Receipt[]>;

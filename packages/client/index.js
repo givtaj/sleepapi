@@ -1,3 +1,5 @@
+const providerChannels = { resend: "email", ses: "email", twilio: "sms", sns: "sms" };
+
 function sequenceStep({ status, durationMs, body, retryAfterSeconds, fault }) {
   const step = { status_code: status, duration_ms: durationMs };
   if (body !== undefined || retryAfterSeconds !== undefined) {
@@ -134,10 +136,10 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
         emailReceipts: () => snapshot("email", "receipts"),
         smsReceipts: () => snapshot("sms", "receipts"),
         providerBaseUrl(provider) {
-          if (provider !== "resend" && provider !== "twilio") {
-            throw new Error("Supported providers are resend and twilio");
+          if (!Object.hasOwn(providerChannels, provider)) {
+            throw new Error("Supported providers are resend, twilio, ses and sns");
           }
-          const { path, generation } = channelRun(provider === "resend" ? "email" : "sms");
+          const { path, generation } = channelRun(providerChannels[provider]);
           return `${base}${path}/providers/${generation}/${provider}`;
         },
       });

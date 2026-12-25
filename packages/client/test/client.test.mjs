@@ -77,6 +77,9 @@ test("senders carry complete envelopes, return raw responses, and use independen
     closedSender = sendEmail;
     assert.equal(run.providerBaseUrl("resend"), base + "/runs/mail/providers/1/resend");
     assert.equal(run.providerBaseUrl("twilio"), base + "/runs/text/providers/1/twilio");
+    assert.equal(run.providerBaseUrl("ses"), base + "/runs/mail/providers/1/ses");
+    assert.equal(run.providerBaseUrl("sns"), base + "/runs/text/providers/1/sns");
+    assert.throws(() => run.providerBaseUrl("aws"), /Supported providers/);
     const response = await sendEmail(message);
     assert.equal(response.status, 429);
     assert.equal(response.headers.get("Retry-After"), "1");
