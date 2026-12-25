@@ -25,6 +25,13 @@
   - A comparison of a whole receipt or message entry: the new fields appear.
 
   See [Retry a Resend email with the same idempotency key](docs/messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
+- A run now also answers like AWS's email service SES (`SendEmail` of version 2)
+  and its SMS service SNS (`Publish` to a phone number), so a test can point the
+  real AWS SDK at SleepAPI. It shows what the SDK does by itself: after a lost
+  reply it sends again, and one call becomes two messages. In `@sleepapi/client`,
+  `providerBaseUrl("ses")` and `providerBaseUrl("sns")` give the addresses. Raw
+  and template content, and `Publish` to a topic, are refused. See
+  [Send with the AWS SDK](docs/messaging.md#send-with-the-aws-sdk).
 
 ## 0.1.1-alpha.11 — 2026-12-25
 
