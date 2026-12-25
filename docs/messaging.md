@@ -17,6 +17,7 @@ refer to the repository root. To check a running native server, use
 | Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
 | Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
 | Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run. Resend's Node SDK must be version 6.12.4 or newer. | The SDK's real send request, including HTML, several recipients and media, and response parsing |
+| Existing AWS integration: SES email or SNS text messages, in releases after alpha.11 | Set the [AWS SDK's endpoint](#send-with-the-aws-sdk) to the configured native or Docker run | The SDK's real send request, its own retries, and response parsing |
 
 ## Embed the library in a Rust app
 
@@ -250,6 +251,99 @@ All attempt routes of a run record the first field: `/http`, `/attempts`,
 `/email`, `/sms` and Twilio's route as well. Only the Resend route compares
 bodies and gives the first answer again. SleepAPI does not show the key, which
 can hold personal data, and keeps only a fingerprint of it.
+
+## Send with the AWS SDK
+
+This works in releases after alpha.11. A program that sends email with SES
+(`SendEmail` of version 2) or text messages with SNS (`Publish` to a phone
+number) keeps its calls and types. In a test, only its clients change:
+
+```js
+const test = { region: "us-east-1", credentials: { accessKeyId: "test", secretAccessKey: "test" } };
+const ses = new SESv2Client({ ...test, endpoint: run.providerBaseUrl("ses") });
+const sns = new SNSClient({ ...test, endpoint: run.providerBaseUrl("sns") });
+```
+
+If you can't change the code, set four environment variables for the program:
+
+```sh
+AWS_ENDPOINT_URL_SESV2=http://127.0.0.1:3000/runs/receipt-email/providers/latest/ses
+AWS_REGION=us-east-1
+AWS_ACCESS_KEY_ID=test
+AWS_SECRET_ACCESS_KEY=test
+```
+
+For SNS the first one is `AWS_ENDPOINT_URL_SNS`, and its address ends in `/sns`.
+`receipt-email` is the ID of a run, for example one
+[from a runs file](recovery-runs.md#load-runs-from-a-file-at-startup).
+
+Always use made-up keys. If an SDK ignores the address, it calls AWS itself, and
+AWS refuses a request whose access key it doesn't know
+([HTTP 403](https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html)),
+so no message goes out. Three things to check:
+
+- **Unset `AWS_PROFILE`.** The JavaScript SDK prefers a profile to the two key
+  variables, so it would use the profile's real keys. Keys in your code win over
+  both.
+- **The SDK's version.** The JavaScript SDK reads the two address variables from
+  version 3.428.0 on, but not in 3.844.0. For other languages, see
+  [AWS's table](https://docs.aws.amazon.com/sdkref/latest/guide/feature-ss-endpoints.html).
+- **`AWS_IGNORE_CONFIGURED_ENDPOINT_URLS`.** If it is `true`, the SDK ignores the
+  address variables.
+
+### What a lost reply does
+
+The SDK makes up to three attempts by itself, and neither operation has an
+idempotency key for a repeat. So one call can send two messages. With
+`accept_then_drop` as the first step and a success as the second:
+
+| The client | The call | `/messages` shows |
+| --- | --- | --- |
+| The SDK's own settings | Succeeds, with `$metadata.attempts` 2 | Two emails |
+| `maxAttempts: 1` | Fails with `TimeoutError` | One email, although the call failed |
+
+Each request takes one step, the SDK's repeats too. A success gets a `MessageId`
+made of the run's ID, the generation and the attempt. A failure gets AWS's name
+for its status, such as `TooManyRequestsException` for a `429` from SES and
+`Throttled` for one from SNS.
+
+For another AWS error, write the answer yourself. SES answers in JSON:
+
+```js
+{ status: 400, body: { __type: "MessageRejected", message: "Email address is not verified." } }
+```
+
+SNS answers in XML, which takes a [fixture](response-fixtures.md) in `POST /runs`.
+A step with `retryAfterSeconds` is your own answer too, so it has no AWS name
+unless you write one. Without it, a `429` or `503` carries `Retry-After: 1`.
+
+### What SleepAPI refuses
+
+These requests get `400` and use no step:
+
+- Raw or template content. Only `Content.Simple` works.
+- An email without an address in `ToAddresses`, for example with only
+  `BccAddresses`.
+- `Publish` to a topic or target, and every other SNS action.
+
+The SDK reports SleepAPI's own refusals as errors with SleepAPI's names, such as
+`sequence_exhausted` for a request after the last step.
+
+A request can be up to 256 KiB. Fields that SleepAPI doesn't capture, such as
+`EmailTags`, attachments or an SMS sender name, are ignored. The signature isn't
+checked, and neither it nor the key appears in the messages, the receipts or the
+log.
+
+### Two traps in the JavaScript SDK
+
+- **`requestTimeout` alone ends nothing.** It only logs a warning. Add
+  `throwOnRequestTimeout: true`, or use `socketTimeout`. Without them the SDK
+  gives up only after five minutes of silence. If your limit ends the wait for a
+  late reply, that message was still sent, and the SDK sends another one.
+- **A long `Retry-After` is cut short.** The SDK waits at most five seconds longer
+  than its own pause, and then sends again.
+
+[Runnable example with the AWS SDK](../examples/provider-sdks/aws.mjs)
 
 ## Give a separate worker an existing run
 
