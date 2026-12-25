@@ -16,7 +16,7 @@ async function exerciseTypes(client: SleepApi, message: Email): Promise<string> 
     const { subject } = (await run.emailAttempts())[0].message;
     await run.sendSms({ to: "+12025550123", text: subject });
     const accepted: boolean | undefined = (await run.smsReceipts())[0].provider_accepted;
-    const base: string = run.providerBaseUrl("twilio");
+    const base: string = run.providerBaseUrl("twilio") + run.providerBaseUrl("sns");
     // @ts-expect-error Email envelopes require a subject.
     await run.sendEmail({ to: "ada@example.test", text: "Welcome!" });
     return `${response.status} ${accepted} ${base}`;
