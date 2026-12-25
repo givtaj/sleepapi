@@ -973,7 +973,7 @@ async fn overload_is_rejected_without_waiting_and_capacity_recovers() {
     assert!(poll_once(first.as_mut()).is_pending());
 
     // Simulation endpoints share the same capacity limit as /sleep.
-    let mut overloaded = Box::pin(
+    let mut overloaded = std::pin::pin!(
         app.clone()
             .oneshot(post("/simulate/email", json!({"duration_ms": 0}))),
     );
@@ -1038,7 +1038,7 @@ async fn waiting_methods_leave_health_responsive_on_a_single_runtime_thread() {
         );
         // A direct blocking sleep in the handler would finish during this poll.
         assert!(poll_once(slow.as_mut()).is_pending(), "{method}");
-        let mut health = Box::pin(app.oneshot(get("/health")));
+        let mut health = std::pin::pin!(app.oneshot(get("/health")));
         let Poll::Ready(response) = poll_once(health.as_mut()) else {
             panic!("health did not respond while {method} was pending");
         };
