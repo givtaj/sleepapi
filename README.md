@@ -29,7 +29,9 @@ Point your worker at SleepAPI instead of Resend or Twilio, script what the
 
 It works with the official Resend and Twilio Node SDKs by changing their base
 URL, with the bundled JavaScript/TypeScript and Rust clients, or with plain
-HTTP. Everything runs on your machine with no provider account or hosted service.
+HTTP. Resend's Node SDK must be version 6.12.4 or newer. Older versions ignore the
+`baseUrl` option and send to Resend itself. Use a made-up key in tests. Everything
+runs on your machine with no provider account or hosted service.
 
 | Package | Install | For |
 | --- | --- | --- |

@@ -22,7 +22,7 @@ npm test
 
 The default server URL is `http://127.0.0.1:3000`. Set `SLEEPAPI_BASE_URL` to select another loopback port, including a locally published Docker port. The example uses explicit synthetic credentials.
 
-Inside `withRun`, use the URL for the SDK you already call.
+Inside `withRun`, use the URL for the SDK you already call. Resend's Node SDK must be version 6.12.4 or newer. Older versions ignore the `baseUrl` option and send to Resend itself. Use a made-up key in tests.
 
 ```js
 const resend = new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") })

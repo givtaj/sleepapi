@@ -16,7 +16,7 @@ refer to the repository root. To check a running native server, use
 | Node, TypeScript or Rust backend | Start the native binary or build the Dockerfile and use the HTTP SDK | Real HTTP/1.1 behavior, including missing headers and truncated bodies |
 | Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
 | Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
-| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's real send request, including HTML, several recipients and media, and response parsing |
+| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run. Resend's Node SDK must be version 6.12.4 or newer. | The SDK's real send request, including HTML, several recipients and media, and response parsing |
 
 ## Embed the library in a Rust app
 

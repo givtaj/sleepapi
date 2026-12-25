@@ -149,7 +149,7 @@
         <div class="section-copy">
           <p class="eyebrow">Docker + Node.js</p>
           <h2 id="run-heading">Run locally<span class="accent">.</span></h2>
-          <p>Keep the Resend or Twilio SDK you already use and point it at SleepAPI. No provider account, no hosted service, and no real email or SMS is sent.</p>
+          <p>Keep the Resend or Twilio SDK you already use and point it at SleepAPI. Resend&rsquo;s Node SDK must be version 6.12.4 or newer. Older versions ignore the <code>baseUrl</code> option and send to Resend itself. Use a made-up key in tests. No provider account, no hosted service, and no real email or SMS is sent.</p>
           <p>Start Docker with Linux containers (AMD64 or ARM64). In a Node.js 20+ project that already sends with the Resend or Twilio SDK, install the client and save one example as <code>worker.mjs</code>. Run <code>node worker.mjs</code> in a second terminal.</p>
           <p>For a lost reply, follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a>. It scripts a rate limit and then drops the response after acceptance.</p>
           <a class="inline-link" href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK examples <span aria-hidden="true">↗</span></a>
