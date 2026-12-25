@@ -45,8 +45,15 @@ export interface Email {
 export interface Attempt<C extends "email" | "sms", M> {
   attempt: number;
   channel: C;
-  /** Configured response status. A transport fault can prevent the client from observing it. */
+  /**
+   * Configured response status, or 409 when an idempotency key check refused the send.
+   * A transport fault can prevent the client from observing it.
+   */
   status: number;
+  /** The attempt that first carried this send's `Idempotency-Key`. Absent without a key. */
+  idempotency_key_first_used_by?: number;
+  /** The attempt whose answer came back. Present only when this send was no new email. */
+  replays_attempt?: number;
   message: M;
 }
 
@@ -63,6 +70,10 @@ export interface Receipt {
   injection_stage?: "before_headers" | "after_body_prefix";
   injected_body_bytes?: number;
   provider_accepted?: boolean;
+  /** The attempt that first carried this request's `Idempotency-Key`. Absent without a key. */
+  idempotency_key_first_used_by?: number;
+  /** The attempt whose answer came back. Present only when this send was no new email. */
+  replays_attempt?: number;
 }
 
 /** Serializable coordinates for one run on the connected SleepAPI server. */

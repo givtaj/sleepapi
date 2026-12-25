@@ -139,7 +139,10 @@ Both injected faults produce a receipt with `fault_injected`, `before_headers`,
 and `injected_body_bytes: 0`. On a build supporting `accept_then_drop`, the
 existing `connection_drop` fault explicitly records `provider_accepted: false`.
 The new fault records `provider_accepted: true` at injection, even when both
-steps select the same `200` status. Published alpha.5 omits the field on an
+steps select the same `200` status. In releases after alpha.11, it records
+`false` when the lost reply was a
+[repeat of an earlier email](messaging.md#retry-a-resend-email-with-the-same-idempotency-key),
+because no new email was accepted. Published alpha.5 omits the field on an
 injected `connection_drop`. An absent field or a missing receipt leaves
 acceptance unknown.
 

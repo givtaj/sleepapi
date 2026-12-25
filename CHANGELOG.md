@@ -9,6 +9,24 @@
   unknown fields in an error body, or a test that compares a whole `409` body.
   The embedded WebAssembly and WASI HTTP builds do not have it. See
   [Limits and errors](docs/recovery-runs.md#limits-and-errors).
+- A retry with the same `Idempotency-Key` now counts as one email on the Resend
+  route: it gets the first answer again, as at Resend. The same key with another
+  body gets HTTP 409 `invalid_idempotent_request`, and while the first request is
+  still running HTTP 409 `concurrent_idempotent_requests`. An empty key, or one
+  longer than 256 characters, gets HTTP 400 `invalid_idempotency_key`. A scripted
+  failure happens as written, with or without a key.
+  The messages and receipts have two new fields: `idempotency_key_first_used_by`
+  shows which attempts of a run carried the same key, on every route, and
+  `replays_attempt` marks a send that was no new email. `/metadata` reports
+  `idempotency_keys: true`. Sends without a key work as before. Three kinds of
+  tests can notice the change:
+  - A test whose worker already sends a key, with two successes in the script:
+    the second send now gets the first answer.
+  - A test that uses one key for different emails: the second email now gets a 409.
+  - A test that compares a whole receipt or message entry: the new fields appear
+    when a key was sent.
+
+  See [Retry a Resend email with the same idempotency key](docs/messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
 
 ## 0.1.1-alpha.11 — 2026-12-25
 
