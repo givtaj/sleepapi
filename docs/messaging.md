@@ -180,6 +180,77 @@ For an existing vendor integration, the example configures the official Resend
 and Twilio clients with synthetic credentials and run-specific base URLs.
 Response fixtures supply the provider's JSON fields. [Run the vendor SDKs](../examples/provider-sdks/README.md)
 
+## Retry a Resend email with the same idempotency key
+
+This works in releases after alpha.11. A server that supports it reports
+`idempotency_keys: true` in [`/metadata`](server-metadata.md).
+
+Resend lets a program send an `Idempotency-Key` header with each email. If a
+reply gets lost and the program sends the same email again with the same key,
+Resend gives the first answer again and sends no second email. The run's Resend
+route does the same:
+
+```js
+const resend = new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") });
+await resend.emails.send(email, { idempotencyKey: "order-12/receipt" });
+```
+
+The script decides what happens to each request, and the key decides whether a
+success is a new email or the old answer. Every request takes the next step and
+waits as long as that step says, a repeat too. A step that fails (a status
+outside 2xx, or `connection_drop`) happens as written. A success step first goes
+through Resend's checks, in this order:
+
+| The key | What happens |
+| --- | --- |
+| is on another request that is still running | `409`, `concurrent_idempotent_requests` |
+| already sent an email, with another body | `409`, `invalid_idempotent_request` |
+| already sent an email, with the same body | The first answer again, with its status. No new email |
+| has sent no email yet | A new email |
+
+A fault still applies to a repeat: `accept_then_drop` loses the first answer once
+more, and `truncated_response` cuts the text of its own step. A `409` from these
+checks replaces the step's fixture and fault.
+
+An empty key, or one longer than 256 characters, gets `400`,
+`invalid_idempotency_key`, and uses no step. All three errors have Resend's
+fields `statusCode`, `name` and `message`; the words of `message` are SleepAPI's.
+The names and the order come from Resend's
+[page on keys](https://resend.com/docs/dashboard/emails/idempotency-keys),
+[list of errors](https://resend.com/docs/api-reference/errors) and
+[article](https://resend.com/blog/engineering-idempotency-keys).
+
+Resend's pages leave three points open. SleepAPI chose:
+
+- **A failed step leaves the key as it was.** After a scripted `429` or `503`,
+  the next try is a new email if none was sent before.
+- **"The same body" means the same JSON, whatever the order of its fields.** All
+  fields count, also those SleepAPI does not capture, such as tags.
+- **A success counts as sent when the client gives up while it waits.** The next
+  try with the same key gets the first answer.
+
+A key counts within one run and one generation. A reset forgets it. Resend keeps
+a key for 24 hours; here it lasts until the run is reset or ends.
+
+### See whether both sends carried the same key
+
+Two fields in `/messages` and `/receipts` show it. Each is there only when it
+applies:
+
+| Field | Meaning |
+| --- | --- |
+| `idempotency_key_first_used_by` | The number of the attempt that first carried this key. Two sends with the same number carried the same key |
+| `replays_attempt` | The number of the attempt that this send repeats. It was no new email |
+
+An attempt's `status` is still the one its own step configures, except that a
+send these checks refused shows `409`. A repeat therefore shows the status of
+its own step, even if the first answer had another one.
+
+All attempt routes of a run record the first field: `/http`, `/attempts`,
+`/email`, `/sms` and Twilio's route as well. Only the Resend route compares
+bodies and gives the first answer again. SleepAPI does not show the key, which
+can hold personal data, and keeps only a fingerprint of it.
+
 ## Give a separate worker an existing run
 
 Let the test own the scenario and give the worker a sender for that run. Both
@@ -321,8 +392,9 @@ sequence in admission order. Separate runs isolate independent workers.
 | `DELETE /runs/{id}` | Release the run and its diagnostic data |
 
 The server captures the message when it admits the attempt, before the wait or
-fault. A captured status is the configured status. Check the receipt for the
-server outcome, and check the worker for what it received. Capture is bounded to
+fault. A captured status is the configured status, or `409` for a send that an
+[idempotency key check](#retry-a-resend-email-with-the-same-idempotency-key)
+refused. Check the receipt for the server outcome, and check the worker for what it received. Capture is bounded to
 the 32 most recent admissions. Generic attempts count toward that window. Invalid
 envelopes, stale generations and rejected admissions consume no step. The native
 server enforces its existing 8 KiB request limit. Runs and submitted content
