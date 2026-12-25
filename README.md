@@ -180,7 +180,9 @@ The test must not be able to reach the real provider, any other live service (su
 webhooks), or the project's real messages. In it, use made-up credentials and recipients,
 and an empty database and queue that no other worker reads, even if the environment has
 real ones. Stop before any send if the provider's base URL is not on 127.0.0.1. If the
-worker runs only in a container, stop and tell me. Do not change how the worker behaves.
+worker uses an SDK, check in the SDK's installed code that it sends to that URL, and stop
+if not: Resend's Node SDK ignores its baseUrl option before version 6.12.4. If the worker
+runs only in a container, stop and tell me. Do not change how the worker behaves.
 
 1. Find the code that sends one message, and what happens when a send fails. The test
    must be able to set the address of the provider and of any other live service, the
@@ -188,7 +190,7 @@ worker runs only in a container, stop and tell me. Do not change how the worker 
    values as the default.
 2. Start SleepAPI, and wait until http://127.0.0.1:3000/health answers {"status":"ok"}.
    If port 3000 is taken, use another host port, here and below.
-   docker run --rm -d -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+   docker run --rm -d -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
    Without that answer, the test must be skipped, and the normal test output must show
    this command.
 3. In the test, POST this JSON to http://127.0.0.1:3000/runs with
