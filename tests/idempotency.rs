@@ -479,16 +479,18 @@ async fn the_first_answer_outlives_its_receipt() {
 #[tokio::test]
 async fn other_routes_only_record_the_key() {
     let server = Server::start().await;
-    let ids: Vec<_> = (1..=6).map(|number| format!("answer-{number}")).collect();
+    let ids: Vec<_> = (1..=7).map(|number| format!("answer-{number}")).collect();
     let sequence: Vec<_> = ids.iter().map(|id| accept(id)).collect();
     let run = server.create(json!(sequence)).await;
     let form = "From=%2B1000&To=%2B2000&Body=Hi";
     let twilio = "providers/1/twilio/2010-04-01/Accounts/ACtest/Messages.json";
+    let ses = r#"{"Destination":{"ToAddresses":["reader@example.test"]},"Content":{"Simple":{"Subject":{"Data":"Hi"},"Body":{"Text":{"Data":"Hi"}}}}}"#;
     for (id, (path, body)) in ids.iter().zip([
         ("http/1/emails", "{}"),
         ("http/1/emails", "{}"),
         (twilio, form),
         (twilio, form),
+        ("providers/1/ses/v2/email/outbound-emails", ses),
         ("attempts", r#"{"generation":1}"#),
     ]) {
         let (status, body) = server
@@ -500,15 +502,15 @@ async fn other_routes_only_record_the_key() {
     // Resend keeps its keys for each endpoint, so this is its first email.
     assert_eq!(
         server.send(&run, Some(KEY), &email()).await,
-        answer("answer-6")
+        answer("answer-7")
     );
     let receipts = server.list(&run, "receipts").await;
     assert_eq!(
         column(&receipts, "idempotency_key_first_used_by"),
-        json!([1, 1, 1, 1, 1, 1])
+        json!([1, 1, 1, 1, 1, 1, 1])
     );
     assert_eq!(
         column(&receipts, "replays_attempt"),
-        json!([null, null, null, null, null, null])
+        json!([null, null, null, null, null, null, null])
     );
 }

@@ -1,3 +1,4 @@
+mod aws;
 mod config;
 mod error;
 mod fixtures;
