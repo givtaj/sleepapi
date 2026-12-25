@@ -16,7 +16,7 @@ refer to the repository root. To check a running native server, use
 | Node, TypeScript or Rust backend | Start the native binary or build the Dockerfile and use the HTTP SDK | Real HTTP/1.1 behavior, including missing headers and truncated bodies |
 | Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
 | Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
-| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run | The SDK's real send request, including HTML, several recipients and media, and response parsing |
+| Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run. Resend's Node SDK must be version 6.12.4 or newer. | The SDK's real send request, including HTML, several recipients and media, and response parsing |
 
 ## Embed the library in a Rust app
 
@@ -78,7 +78,7 @@ to send again.
 Start the server in one terminal.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 Leave the server running on `http://127.0.0.1:3000`. To run the current source
@@ -144,6 +144,7 @@ await api.withRun({
   email: [
     { status: 429, retryAfterSeconds: 1 },
     { status: 202, body: { id: "email_123" } },
+    { status: 503 }, // A third step makes an accidental extra send visible.
   ],
 }, async run => {
   const worker = createWelcomeEmailWorker({ sendEmail: run.sendEmail });
@@ -197,7 +198,11 @@ import { connect } from "./packages/client/index.js";
 const exec = promisify(execFile);
 const baseUrl = process.env.SLEEPAPI_BASE_URL ?? "http://127.0.0.1:3000";
 await connect(baseUrl).withRun({
-  email: [{ status: 429, retryAfterSeconds: 1 }, { status: 202, body: { id: "email_123" } }],
+  email: [
+    { status: 429, retryAfterSeconds: 1 },
+    { status: 202, body: { id: "email_123" } },
+    { status: 503 }, // A third step makes an accidental extra send visible.
+  ],
 }, async run => {
   const { stdout } = await exec(process.execPath, ["examples/messaging-js/standalone-worker.mjs"], {
     env: { ...process.env, SLEEPAPI_BASE_URL: baseUrl, SLEEPAPI_RUN: JSON.stringify(run.handle("email")) },
@@ -210,7 +215,7 @@ await connect(baseUrl).withRun({
 ```
 
 The handle contains `run_id` and `generation`, for example
-`{"run_id":"run-1","generation":1}`. Pass the service URL separately. A Node.js
+`{"run_id":"run-730148226915","generation":1}`. Pass the service URL separately. A Node.js
 or TypeScript worker reads the handle at startup and injects the sender into
 its normal job handler. `attachRun()` makes no request, so a stale or missing
 run shows only at the first send. To find it at startup, call
@@ -244,6 +249,8 @@ handle selects one run. Email and SMS sent through the same handle consume its
 steps in admission order. In JavaScript, `emailAttempts()` and `smsAttempts()`
 return the named channel's captures from every run in the test, the email run
 first, so an SMS sent through the email handle appears in `smsAttempts()`.
+A send after a run's last scripted step gets HTTP 409 and is in neither list.
+To catch an extra send, script one step more than your worker should use.
 Attempt numbers count admissions on each run. `emailReceipts()` and
 `smsReceipts()` include all admissions on that channel's run.
 
@@ -308,7 +315,7 @@ sequence in admission order. Separate runs isolate independent workers.
 | --- | --- |
 | `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}`. `text` or `html` is required. `to`, `cc`, `bcc` and `reply_to` take one address or a list of up to 50 |
 | `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}`. `text` or a `media_urls` list is required |
-| `GET /runs/{id}/messages` | `{"run_id":"run-1","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
+| `GET /runs/{id}/messages` | `{"run_id":"run-730148226915","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
 | `GET /runs/{id}/receipts` | Server-side result for each recent attempt, including the injection stage and simulated acceptance where applicable |
 | `POST /runs/{id}/reset` | Supply the current generation, then use the returned generation. Reset clears captures and receipts |
 | `DELETE /runs/{id}` | Release the run and its diagnostic data |

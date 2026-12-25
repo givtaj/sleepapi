@@ -29,7 +29,9 @@ Point your worker at SleepAPI instead of Resend or Twilio, script what the
 
 It works with the official Resend and Twilio Node SDKs by changing their base
 URL, with the bundled JavaScript/TypeScript and Rust clients, or with plain
-HTTP. Everything runs on your machine with no provider account or hosted service.
+HTTP. Resend's Node SDK must be version 6.12.4 or newer. Older versions ignore the
+`baseUrl` option and send to Resend itself. Use a made-up key in tests. Everything
+runs on your machine with no provider account or hosted service.
 
 | Package | Install | For |
 | --- | --- | --- |
@@ -50,17 +52,15 @@ See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs
 
 ## Quickstart: a lost acknowledgement
 
-See it first in one command. The published alpha.10 image does not have this
-command yet, so run it from a checkout with Rust 1.94 or newer:
+See it first in one command. All it needs is Docker in Linux-container mode:
 
 ```sh
-cargo run --locked -- demo
+docker run --rm ghcr.io/givtaj/sleepapi:0.1.1-alpha.11 demo
 ```
 
-It starts a temporary server on a free loopback port, sends one email whose
-reply is lost, reads the attempt's receipt to learn that the provider accepted
-it, and stops the server. It needs no Docker, `curl` or `jq`, and exits `0` only
-if every step behaves as shown:
+It starts a temporary server inside the container, sends one email whose reply
+is lost, reads the attempt's receipt to learn that the provider accepted it, and
+stops the server. It exits `0` only if every step behaves as shown:
 
 ```text
 SleepAPI demo: a lost reply, recovered
@@ -81,6 +81,9 @@ SleepAPI demo: a lost reply, recovered
 PASS: the reply was lost, the receipt showed the email was accepted, and it was sent once.
 ```
 
+Without Docker, run `cargo run --locked -- demo` from a checkout with Rust 1.94
+or newer. Releases 0.1.1-alpha.10 and earlier do not have the demo.
+
 The steps below show the same lost reply by hand, after a rate limit, against
 a server you start yourself. You need Docker in Linux-container mode, plus `curl` and
 `jq` in a POSIX shell (macOS/Linux, WSL or Git Bash).
@@ -88,7 +91,7 @@ a server you start yourself. You need Docker in Linux-container mode, plus `curl
 ### 1. Start SleepAPI
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 Wait for `sleepapi listening` before continuing. The image runs on Linux AMD64
@@ -249,7 +252,7 @@ not needed on the host. Docker runs the API locally; it does not connect to a
 hosted SleepAPI service.
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 The container runs as a non-root user and listens on `0.0.0.0:3000` internally.
@@ -265,7 +268,7 @@ Pass the [configuration](#configuration) variables with `-e`:
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
@@ -298,7 +301,7 @@ services reach it by service name, at `http://sleepapi:3000`:
 ```yaml
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
     ports:
       - "127.0.0.1:3000:3000"
     stop_grace_period: 7s
@@ -339,7 +342,7 @@ that uses it:
 ```yaml
 services:
   sleepapi:
-    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+    image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
     ports:
       - "127.0.0.1:3000:3000"
     environment:
@@ -382,7 +385,7 @@ jobs:
     runs-on: ubuntu-latest
     services:
       sleepapi:
-        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+        image: ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
         ports:
           - 3000:3000
     steps:
@@ -623,7 +626,7 @@ Allow your frontend's exact origin to enable cross-origin JSON requests:
 ```sh
 docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
   -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 From a source checkout, the equivalent is
@@ -668,7 +671,7 @@ With Docker, pass each variable with `-e` and choose the host port with `-p`:
 docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
   -e SLEEPAPI_MAX_DURATION_MS=60000 \
   -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 From a source checkout:
@@ -776,14 +779,16 @@ and server startup/shutdown (`src/main.rs`).
 ## Project status
 
 The latest release is
-[v0.1.1-alpha.10](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10),
+[v0.1.1-alpha.11](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11),
 published as `ghcr.io/givtaj/sleepapi` and `@sleepapi/client` as well as source.
-It lets a separate worker join a test's messaging run and adds `--summary` to
-the retry-client example. It also changes three things for existing
-`@sleepapi/client` users; see the [changelog](CHANGELOG.md).
-Alpha.9 added runs loaded from a file at startup and `latest` on the provider
-routes, alpha.8 the image health check, and alpha.7 was the first release with the
-email/SMS routes and the Resend and Twilio adapters used in the quickstart.
+It adds `sleepapi demo`, `sleepapi --version`, `checkRun()` in `@sleepapi/client`
+and random run IDs. Three changes can break an existing script or test; see the
+[changelog](CHANGELOG.md).
+Alpha.10 let a separate worker join a test's messaging run and added `--summary`
+to the retry-client example, alpha.9 added runs loaded from a file at startup and
+`latest` on the provider routes, alpha.8 the image health check, and alpha.7 was
+the first release with the email/SMS routes and the Resend and Twilio adapters
+used in the quickstart.
 Release dates are in the changelog. Each release's verified commit and CI run
 are in its [release notes](https://github.com/givtaj/sleepapi/releases).
 
