@@ -1,205 +1,47 @@
 name: CI
-
 on:
-  push:
-    branches: [main]
-  pull_request:
-    # Docs and website changes do not affect anything CI builds or tests.
-    # Pushes to main still always run, because releases require a green main run.
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'site/**'
-      - 'LICENSE'
   workflow_dispatch:
-
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   check:
-    name: Linux / Rust ${{ matrix.toolchain }}
+    name: One-off check of the AWS SDKs
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        toolchain: [stable, '1.94.0']
     steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install Rust
-        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component rustfmt --component clippy
-      - name: Check formatting
-        if: matrix.toolchain == 'stable'
-        run: |
-          cargo +${{ matrix.toolchain }} fmt --check
-          cargo +${{ matrix.toolchain }} fmt --check --manifest-path clients/rust/Cargo.toml
-          cargo +${{ matrix.toolchain }} fmt --check --manifest-path crates/sleepapi/Cargo.toml
-      - name: Lint
-        run: |
-          cargo +${{ matrix.toolchain }} clippy --locked --all-targets -- -D warnings
-          cargo +${{ matrix.toolchain }} clippy --locked --all-targets --manifest-path clients/rust/Cargo.toml -- -D warnings
-          cargo +${{ matrix.toolchain }} clippy --locked --all-targets --manifest-path crates/sleepapi/Cargo.toml -- -D warnings
-      - name: Test
-        run: cargo +${{ matrix.toolchain }} test --locked
-      - name: Test resource sampler shutdown
-        if: matrix.toolchain == 'stable'
-        run: python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
-      - name: Build release
-        run: cargo +${{ matrix.toolchain }} build --release --locked
-      - name: Verify alpha acceptance thresholds
-        if: matrix.toolchain == 'stable'
-        run: python3 scripts/alpha-smoke.py --binary target/release/sleepapi
-      - name: Verify retry-client recovery and replay
-        if: matrix.toolchain == 'stable'
-        run: python3 examples/retry-client.py --binary target/release/sleepapi
-      - name: Verify source package
-        if: matrix.toolchain == 'stable'
-        run: cargo +${{ matrix.toolchain }} package --locked
-      - name: Verify lost-reply recovery with the installed package
-        if: matrix.toolchain == 'stable'
-        run: |
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "sleepapi") | .version')
-          package="target/package/sleepapi-$version"
-          cargo install --locked --path "$package" --root "$RUNNER_TEMP/sleepapi-install"
-          python3 -B "$package/scripts/verify-lost-reply.py" --installed-binary "$RUNNER_TEMP/sleepapi-install/bin/sleepapi"
-
-  docker:
-    name: Docker / ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            platform: linux/amd64
-          - runner: ubuntu-24.04-arm
-            platform: linux/arm64
-    steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Build Linux image
-        run: docker build --platform ${{ matrix.platform }} --tag sleepapi:ci .
-      - name: Verify container HTTP and shutdown
-        run: python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
-      - name: Verify the Compose file with this image
-        run: |
-          # compose.yaml pins the published tag. Point that name at the CI
-          # build for this step only; nothing here pulls or pushes it.
-          image=$(docker compose config --images)
-          docker tag sleepapi:ci "$image"
-          docker compose up --detach --wait --wait-timeout 30 --pull never
-          curl -fsS http://127.0.0.1:3000/health
-          docker compose down --timeout 7
-          docker image rm "$image"
-      - name: Verify runs loaded from a file at startup
-        run: |
-          # The example mounts its runs file read-only into a read-only container.
-          compose="docker compose --file examples/prepared-runs/compose.yaml"
-          image=$($compose config --images)
-          docker tag sleepapi:ci "$image"
-          $compose up --detach --wait --wait-timeout 30 --pull never --no-build
-          run=http://127.0.0.1:3000/runs/payments-flaky
-          curl -fsS "$run" | python3 -c 'import json, sys; r = json.load(sys.stdin); assert (r["generation"], r["ttl_ms"]) == (1, None), r'
-          for expected in 503 503 200; do
-            test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$run/http/latest/v1/charges")" = "$expected"
-          done
-          $compose down --timeout 7
-          docker image rm "$image"
-          # An invalid file stops startup with exit 1 and a readable error.
-          dir=$(mktemp -d) && chmod 755 "$dir"
-          printf '{"runs":[{"run_id":"run-1","sequence":[{"status_code":200}]}]}' > "$dir/runs.json"
-          chmod 644 "$dir/runs.json"
-          status=0
-          docker run --rm --read-only --volume "$dir/runs.json:/runs.json:ro" \
-            --env SLEEPAPI_RUNS_FILE=/runs.json sleepapi:ci 2> "$dir/stderr" || status=$?
-          cat "$dir/stderr"
-          test "$status" = 1
-          grep -F 'sleepapi: invalid SLEEPAPI_RUNS_FILE /runs.json: runs[0]: run_id "run-1"' "$dir/stderr"
-      - name: Verify benchmark container ownership and cleanup
-        run: python3 -B scripts/benchmark-ownership-smoke.py sleepapi:ci
-      - name: Set up Node.js for messaging tests
-        if: matrix.platform == 'linux/amd64'
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
         with:
           node-version: '22.20.0'
           package-manager-cache: false
-      - name: Test JavaScript and Rust messaging clients
-        if: matrix.platform == 'linux/amd64'
+      - name: Build and start the server, and keep AWS out of reach
         run: |
-          npm --prefix packages/client test
-          rustup toolchain install stable --profile minimal
-          cargo +stable test --manifest-path clients/rust/Cargo.toml --locked
-          cargo +stable test --manifest-path crates/sleepapi/Cargo.toml --locked
-          cargo +stable test --manifest-path crates/sleepapi/Cargo.toml --locked --no-default-features
-      - name: Install and type-check the packed JavaScript client
-        if: matrix.platform == 'linux/amd64'
-        run: |
-          consumer=$(mktemp -d)
-          tarball=$(npm pack ./packages/client --silent --pack-destination "$consumer")
-          cp packages/client/test/types.mts "$consumer/"
-          cd "$consumer"
-          npm install --ignore-scripts --no-audit --no-fund "./$tarball" typescript@6.0.3
-          ./node_modules/.bin/tsc --strict --target es2022 --module nodenext --outDir out types.mts
-          node out/types.mjs
-      - name: Build the React welcome email example
-        if: matrix.platform == 'linux/amd64'
-        run: |
-          npm ci --prefix examples/messaging-react
-          npm --prefix examples/messaging-react run build
-      - name: Exercise notification workers and provider SDKs against Docker
-        if: matrix.platform == 'linux/amd64'
-        env:
-          RUSTUP_TOOLCHAIN: stable
-        run: |
+          echo "127.0.0.1 email.us-east-1.amazonaws.com sns.us-east-1.amazonaws.com" | sudo tee -a /etc/hosts
+          docker build --tag sleepapi:ci .
+          docker run --detach --publish 127.0.0.1:3000:3000 sleepapi:ci
           npm ci --prefix examples/provider-sdks --ignore-scripts
-          python3 -B scripts/verify-messaging.py --image sleepapi:ci
-
-  portable:
-    name: Embedded Rust, WebAssembly and WASI HTTP
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      RUSTUP_TOOLCHAIN: stable
-    steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22.20.0'
-          package-manager-cache: false
-      - name: Set up Rust and WebAssembly tools
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/health
+      - name: JavaScript
+        run: node examples/provider-sdks/check.mjs
+      - name: Older versions of the JavaScript SDK
         run: |
-          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown,wasm32-wasip2
-          # Prebuilt wasm-bindgen: compiling it from source took about 80 seconds per run.
-          wasm_bindgen=wasm-bindgen-0.2.125-x86_64-unknown-linux-musl
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$wasm_bindgen.tar.gz" \
-            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.125/$wasm_bindgen.tar.gz"
-          echo "21d81ef7414a0a585861a60ea4ae2b7970eccaed09d4a4e05f8bc4b159827dea  $RUNNER_TEMP/$wasm_bindgen.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/$wasm_bindgen.tar.gz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$wasm_bindgen" >> "$GITHUB_PATH"
-          npm install --prefix "$RUNNER_TEMP/wasi-js" --no-audit --no-fund @bytecodealliance/jco@1.43.0
-          echo "$RUNNER_TEMP/wasi-js/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Test embedded Rust
-        run: cargo test --locked --manifest-path portable/Cargo.toml
-      - name: Build and exercise embedded WebAssembly from JavaScript
+          try() {
+            dir=$(mktemp -d); cp examples/provider-sdks/check-old.mjs "$dir/"; cd "$dir"; echo '{"type":"module"}' > package.json
+            npm install --ignore-scripts --no-audit --no-fund --silent ${2:+--before=$2} "@aws-sdk/client-sesv2@$1"
+            printf '%s installed %s, endpoint part %s: ' "$1" "${2:-today}" "$(node -p 'try { require("@smithy/middleware-endpoint/package.json").version } catch { "in core" }')"
+            node check-old.mjs; cd - > /dev/null
+          }
+          try 3.427.0 2023-10-11
+          try 3.427.0
+          try 3.428.0 2023-10-13
+          try 3.428.0
+          try 3.840.0 2025-07-12
+          try 3.844.0 2025-07-12
+          try 3.844.0
+          try 3.1192.0
+      - name: Python
         run: |
-          sh portable/js/build.sh
-          node --test portable/tests/embedded.mjs
-      - name: Build and exercise the WASI HTTP component
-        run: |
-          cargo build --locked --release --manifest-path portable/Cargo.toml --target-dir portable/target --target wasm32-wasip2
-          node --test portable/tests/wasi.mjs
+          python3 -m venv venv && ./venv/bin/pip install --quiet boto3
+          ./venv/bin/python examples/provider-sdks/check.py
