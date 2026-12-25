@@ -91,7 +91,7 @@ async function exercise(mobile) {
     // Install only the client, so an SDK the project already uses keeps its version and place.
     async function checkInstall() {
       assert.equal((await page.textContent("#cmd-npm")).trim(),
-        "npm install --save-dev @sleepapi/client@0.1.1-alpha.10");
+        "npm install --save-dev @sleepapi/client@0.1.1-alpha.11");
     }
 
     // One release moves both pins, so neither command is left on an old image.
@@ -120,6 +120,9 @@ async function exercise(mobile) {
     assert.match(await page.innerText(".trust"), /Open source[\s\S]*Nothing leaves it/);
     await checkInstall();
     await checkImages();
+    // An older Resend SDK ignores baseUrl and sends real email, so the warning comes before the promise.
+    assert.match(await page.innerText("body"),
+      /Node SDK must be version 6\.12\.4 or newer[\s\S]*no real email or SMS is sent/);
     await activate("#play");
     if (!mobile) {
       await page.waitForSelector("#play.pause");
@@ -177,6 +180,7 @@ async function exercise(mobile) {
     await page.goto(new URL(guide, origin).href);
     await checkAnchors();
     await checkInstall();
+    assert.match(await page.innerText("body"), /Node SDK must be version 6\.12\.4 or newer/);
     await checkCopyButtons();
     // If the clipboard is unavailable, selecting plain command text still works.
     await page.evaluate(() => { navigator.clipboard.writeText = async () => { throw Error("unavailable"); }; });

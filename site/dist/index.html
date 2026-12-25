@@ -149,7 +149,7 @@
         <div class="section-copy">
           <p class="eyebrow">Docker + Node.js</p>
           <h2 id="run-heading">Run locally<span class="accent">.</span></h2>
-          <p>Keep the Resend or Twilio SDK you already use and point it at SleepAPI. No provider account, no hosted service, and no real email or SMS is sent.</p>
+          <p>Keep the Resend or Twilio SDK you already use and point it at SleepAPI. Resend&rsquo;s Node SDK must be version 6.12.4 or newer. Older versions ignore the <code>baseUrl</code> option and send to Resend itself. Use a made-up key in tests. No provider account, no hosted service, and no real email or SMS is sent.</p>
           <p>To see a lost reply first, Docker with Linux containers (AMD64 or ARM64) is all you need. The demo sends one made-up email, loses the reply, then reads the receipt: the provider accepted the email. The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> shows the same lost reply by hand, after a rate limit.</p>
           <p>Steps 1 to 3 are for a Node.js 20+ project that already sends with the Resend or Twilio SDK. Start the server, install the client and save one example as <code>worker.mjs</code>. Then run <code>node worker.mjs</code> in a second terminal.</p>
           <a class="inline-link" href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK examples <span aria-hidden="true">↗</span></a>
@@ -164,12 +164,12 @@
             <div class="command-top"><span><span class="step-no">1</span> Start the server</span><button type="button" data-copy="cmd-docker" hidden>Copy</button></div>
             <pre tabindex="0" aria-label="Command to start SleepAPI"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi \
   -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.10</code></pre>
+  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11</code></pre>
             <p class="expected">Wait for <code>sleepapi listening</code>.</p>
           </div>
           <div class="command-card">
             <div class="command-top"><span><span class="step-no">2</span> Install the client</span><button type="button" data-copy="cmd-npm" hidden>Copy</button></div>
-            <pre tabindex="0" aria-label="Command to install the client"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.10</code></pre>
+            <pre tabindex="0" aria-label="Command to install the client"><code id="cmd-npm"><span class="kw">npm</span> install --save-dev @sleepapi/client@0.1.1-alpha.11</code></pre>
             <p class="expected">Published on npm as <a href="https://www.npmjs.com/package/@sleepapi/client"><img class="pkg-icon" src="icons/npm.svg" alt="" width="16" height="16"><code>@sleepapi/client</code></a>. The examples use the <code>resend</code> or <code>twilio</code> package your project already has. Only the client is a dev dependency.</p>
           </div>
           <div class="command-card sdk-card">
@@ -309,7 +309,7 @@
       <p>Built by <a href="https://givtaj.github.io/">Aidin Givtaj</a> · <a href="https://givtaj.github.io/projects/sleepapi/">Case study</a></p>
       <p><a href="https://github.com/givtaj/sleepapi/blob/main/LICENSE">MIT licensed</a> · Independent of Resend and Twilio</p>
     </div>
-    <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.10">Docker &amp; npm · v0.1.1-alpha.10 <span aria-hidden="true">↗</span></a>
+    <a href="https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11">Docker &amp; npm · v0.1.1-alpha.11 <span aria-hidden="true">↗</span></a>
   </footer>
 </body>
 </html>
