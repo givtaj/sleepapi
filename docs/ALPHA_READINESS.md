@@ -1,6 +1,6 @@
 # SleepAPI alpha readiness
 
-Current release: **`0.1.1-alpha.11` — published on @@DATE@@**, as a
+Current release: **`0.1.1-alpha.11` — published on 25 December 2026**, as a
 prebuilt image, `ghcr.io/givtaj/sleepapi` (Linux AMD64 and ARM64), the
 `@sleepapi/client` npm package, and source.
 
@@ -12,12 +12,15 @@ changes that can break an existing script or test; see the
 [changelog](../CHANGELOG.md).
 
 The tag resolves to
-[`@@COMMIT@@`](https://github.com/givtaj/sleepapi/commit/@@COMMIT@@).
-[Main CI run @@MAIN_CI_RUN@@](https://github.com/givtaj/sleepapi/actions/runs/@@MAIN_CI_RUN@@)
+[`fea12ba649cefb7c5964a2008c025a0b32e20965`](https://github.com/givtaj/sleepapi/commit/fea12ba649cefb7c5964a2008c025a0b32e20965).
+[Main CI run 51766491772](https://github.com/givtaj/sleepapi/actions/runs/51766491772)
 passed all five jobs on that commit, and the
-[image](https://github.com/givtaj/sleepapi/actions/runs/@@IMAGE_RUN@@) and
-[npm](https://github.com/givtaj/sleepapi/actions/runs/@@NPM_RUN@@) release
-workflows succeeded. @@CHECKS@@ The
+[image](https://github.com/givtaj/sleepapi/actions/runs/51767928094) and
+[npm](https://github.com/givtaj/sleepapi/actions/runs/51767928195) release
+workflows succeeded. [CI on the tag](https://github.com/givtaj/sleepapi/actions/runs/51767089735)
+passed the Docker build and smoke on Linux AMD64 and ARM64 and the lost-reply
+check with the installed binary on Linux AMD64. Nothing was built on macOS from
+the tag. The
 [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11)
 record the results.
 

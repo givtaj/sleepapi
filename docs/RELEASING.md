@@ -1,6 +1,6 @@
 # Releasing SleepAPI
 
-The current release is **`0.1.1-alpha.11` — published on @@DATE@@**;
+The current release is **`0.1.1-alpha.11` — published on 25 December 2026**;
 see its [scope](ALPHA_READINESS.md#alpha11-release-scope-and-verification) and
 [release notes](https://github.com/givtaj/sleepapi/releases/tag/v0.1.1-alpha.11).
 The last source-only prerelease, `0.1.1-alpha.6` (25 November 2026), combined
