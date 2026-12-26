@@ -44,6 +44,7 @@ simulator inside your test process, with no server or Docker: `cargo add --dev s
 See the [crate README](crates/sleepapi/README.md) and [API docs](https://docs.rs/sleepapi).
 
 [Quickstart](#quickstart-a-lost-acknowledgement) ·
+[Prompt for your coding agent](#next-run-it-against-your-own-worker) ·
 [Resend and Twilio SDKs](examples/provider-sdks/README.md) ·
 [npm client](https://www.npmjs.com/package/@sleepapi/client) ·
 [Rust crate](https://crates.io/crates/sleepapi) ·
@@ -168,6 +169,74 @@ test suite rather than reading them by eye. Clean up with
 (or Ctrl-C for the Rust server).
 
 ### Next: run it against your own worker
+
+Your coding agent can write the first test. Paste this prompt into it, in your own
+project, on a machine with Docker.
+
+```text
+Write one test that shows what this project's email or SMS worker does after a rate limit
+and after a lost reply. Use SleepAPI, a local stand-in for the provider's HTTP API:
+https://github.com/givtaj/sleepapi
+It does not speak SMTP. If the worker does, stop and tell me.
+
+The test must not be able to reach the real provider, any other live service (such as
+webhooks), or the project's real messages. In it, use made-up credentials and recipients,
+and an empty database and queue that no other worker reads, even if the environment has
+real ones. Stop before any send if the provider's base URL is not on 127.0.0.1. If the
+worker uses an SDK, check in the SDK's installed code that it sends to that URL, and stop
+if not: Resend's Node SDK ignores its baseUrl option before version 6.12.4. If the worker
+runs only in a container, stop and tell me. Do not change how the worker behaves.
+
+1. Find the code that sends one message, and what happens when a send fails. The test
+   must be able to set the address of the provider and of any other live service, the
+   database and the queue. If it cannot, make only that configurable and keep today's
+   values as the default.
+2. Start SleepAPI, and wait until http://127.0.0.1:3000/health answers {"status":"ok"}.
+   If port 3000 is taken, use another host port, here and below.
+   docker run --rm -d -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
+   Without that answer, the test must be skipped, and the normal test output must show
+   this command.
+3. In the test, POST this JSON to http://127.0.0.1:3000/runs with
+   Content-Type: application/json
+   {"ttl_ms":3600000,"sequence":[
+     {"status_code":429,"duration_ms":0,"fixture":{"body":"{}","headers":{"retry-after":"1"}}},
+     {"status_code":200,"duration_ms":0,"fault":{"type":"accept_then_drop"}},
+     {"status_code":200,"duration_ms":0,"fixture":{"body":"{\"id\":\"second-copy\"}"}}
+   ]}
+   Send 1 is rate-limited. Send 2 is accepted, but the connection closes before the reply.
+   Shape the bodies as the provider returns them. The run lives for one hour, the maximum.
+4. The answer has a run_id. Set the worker's base URL to
+   http://127.0.0.1:3000/runs/RUN_ID/http/latest
+   It takes any path, and every request takes the next step. If the worker falls back to
+   a second provider, give that one the same base URL. If it makes other requests too,
+   such as a login or a status lookup, give each its own step with a fitting reply (after
+   send 2, a lookup finds the message). The list in step 6 does not show which request was
+   which, so the test must note them in order, where the worker makes them. If one took a
+   step meant for another kind, such as a send the login's, the test fails with "steps do
+   not fit" and never passes. Then fix the steps.
+5. Let the worker process one small message (under 100 KB) as in production, with real
+   timers and its own retries, including those of its queue or scheduler.
+6. The worker is done when no further try is planned, also not by its queue or scheduler.
+   A test that has to stop before then fails with "not finished" and never passes. When
+   the worker is done, read http://127.0.0.1:3000/runs/RUN_ID/receipts. Its "receipts"
+   list has one entry for each request that took a step. Then DELETE
+   http://127.0.0.1:3000/runs/RUN_ID. Count the sends, without the other requests:
+   0: no send arrived. Fix the test.
+   1: fail. The worker did not try again after the rate limit.
+   2: pass. It tried again, and sent no second copy after the lost reply. If it stopped
+      only because it had no tries left, tell me: it can still send a second copy.
+   3: fail. It sent a second copy after the lost reply. Later sends are refused and not
+      listed. A second copy is safe only if both carry the same idempotency key and the
+      provider honors it. SleepAPI does not record that header, so check the code and the
+      provider's docs. If it is safe, 3 passes too: tell me the test cannot check the key.
+7. Run the test, stop the container if you started it, and tell me what the worker did and
+   what it recorded for the message. Say from its code whether it waits as long as a
+   Retry-After header asks, because the test does not check that. A failing test is a
+   result: leave it failing, explain why, suggest the smallest fix, and change the worker
+   only when I say so. The test says nothing about the real provider.
+```
+
+To set it up by hand instead:
 
 - **Already using Resend or Twilio?** Set the official SDK's base URL to the run
   and keep your code unchanged: [Resend and Twilio SDK example](examples/provider-sdks/README.md).
