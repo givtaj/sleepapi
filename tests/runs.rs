@@ -64,7 +64,18 @@ async fn api_error(response: Response, status: StatusCode) -> Value {
     assert!(!result["error"]["code"].as_str().unwrap().is_empty());
     assert!(!result["error"]["message"].as_str().unwrap().is_empty());
     assert!(result["error"]["retryable"].is_boolean());
+    // Only run conflicts, the API errors with status 409, name a reason.
+    assert!(
+        status == StatusCode::CONFLICT || result["error"].get("reason").is_none(),
+        "{result}"
+    );
     result
+}
+
+async fn run_conflict(response: Response, reason: &str) {
+    let result = api_error(response, StatusCode::CONFLICT).await;
+    assert_eq!(result["error"]["code"], "conflict");
+    assert_eq!(result["error"]["reason"], reason, "{result}");
 }
 
 async fn create(app: &Router, value: Value) -> Value {
@@ -138,7 +149,7 @@ async fn channel_sends_capture_only_admitted_messages_and_share_the_run_sequence
         .oneshot(post(&email_path, json!({"generation":2,"message":email})))
         .await
         .unwrap();
-    api_error(stale, StatusCode::CONFLICT).await;
+    run_conflict(stale, "stale_generation").await;
     let oversize = app
         .clone()
         .oneshot(post(
@@ -178,7 +189,7 @@ async fn channel_sends_capture_only_admitted_messages_and_share_the_run_sequence
         .oneshot(post(&sms_path, json!({"generation":1,"message":sms})))
         .await
         .unwrap();
-    api_error(exhausted, StatusCode::CONFLICT).await;
+    run_conflict(exhausted, "sequence_exhausted").await;
     assert_eq!(
         messages(&app, id).await,
         json!({"run_id":id,"generation":1,"messages":[
@@ -360,9 +371,9 @@ async fn recovery_sequences_are_isolated_finite_and_resettable() {
         }
     }
     for id in ids {
-        api_error(
+        run_conflict(
             app.clone().oneshot(attempt(id, 1)).await.unwrap(),
-            StatusCode::CONFLICT,
+            "sequence_exhausted",
         )
         .await;
         assert_eq!(inspect(&app, id).await["attempts_started"], 3);
@@ -472,12 +483,11 @@ async fn invalid_and_stale_requests_do_not_consume_attempts_or_reset_state() {
             .oneshot(post(&path, value.clone()))
             .await
             .unwrap();
-        let expected = if value == json!({"generation":0}) || value == json!({"generation":2}) {
-            StatusCode::CONFLICT
+        if value == json!({"generation":0}) || value == json!({"generation":2}) {
+            run_conflict(response, "stale_generation").await;
         } else {
-            StatusCode::UNPROCESSABLE_ENTITY
-        };
-        api_error(response, expected).await;
+            api_error(response, StatusCode::UNPROCESSABLE_ENTITY).await;
+        }
     }
     api_error(
         app.clone()
@@ -503,17 +513,17 @@ async fn invalid_and_stale_requests_do_not_consume_attempts_or_reset_state() {
             .is_empty()
     );
     reset(&app, id, 1).await;
-    api_error(
+    run_conflict(
         app.clone().oneshot(attempt(id, 1)).await.unwrap(),
-        StatusCode::CONFLICT,
+        "stale_generation",
     )
     .await;
-    api_error(
+    run_conflict(
         app.clone()
             .oneshot(post(&format!("/runs/{id}/reset"), json!({"generation":1})))
             .await
             .unwrap(),
-        StatusCode::CONFLICT,
+        "stale_generation",
     )
     .await;
     assert_eq!(inspect(&app, id).await["generation"], 2);
@@ -603,10 +613,10 @@ async fn run_attempts_share_capacity_with_stateless_simulations() {
     drop(pending);
     // Reservation rejection happens after acquiring the sole global slot.
     // Neither a stale generation nor an exhausted sequence may leak that slot.
-    for generation in [2, 1] {
-        api_error(
+    for (generation, reason) in [(2, "stale_generation"), (1, "sequence_exhausted")] {
+        run_conflict(
             app.clone().oneshot(attempt(id, generation)).await.unwrap(),
-            StatusCode::CONFLICT,
+            reason,
         )
         .await;
         assert_eq!(
@@ -852,11 +862,19 @@ async fn lifetime_attempt_budget_survives_resets() {
                 StatusCode::OK
             );
         }
+        if generation == 16 {
+            // The steps are used up too, but a reset would not help.
+            run_conflict(
+                app.clone().oneshot(attempt(id, 16)).await.unwrap(),
+                "attempt_budget_exhausted",
+            )
+            .await;
+        }
         reset(&app, id, generation).await;
     }
-    api_error(
+    run_conflict(
         app.clone().oneshot(attempt(id, 17)).await.unwrap(),
-        StatusCode::CONFLICT,
+        "attempt_budget_exhausted",
     )
     .await;
     let state = inspect(&app, id).await;
