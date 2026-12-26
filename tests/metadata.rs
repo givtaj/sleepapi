@@ -68,7 +68,7 @@ async fn metadata_is_bounded_and_exposes_only_the_declared_schema() {
                 "delays": true, "status_codes": true, "recovery_runs": true,
                 "run_reset": true, "run_receipts": true, "run_messages": true, "run_base_url": true, "response_fixtures": true,
                 "connection_drop": false, "truncated_response": false, "accept_then_drop": false,
-                "runs_file": true, "persistent_runs": false,
+                "runs_file": true, "idempotency_keys": true, "persistent_runs": false,
             },
             "protocols": {"transport_faults": ["HTTP/1.1"]},
             "wait_methods": ["tokio_sleep", "tokio_spawn", "thread_sleep", "thread_park"],

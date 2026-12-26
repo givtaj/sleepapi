@@ -108,8 +108,10 @@ http://127.0.0.1:3000/runs/{run_id}/http/{generation}
 Every `GET`, `HEAD`, `POST`, `PUT`, `PATCH` or `DELETE` to that URL, or to any
 path below it, is one attempt. SleepAPI ignores the client's own path, query,
 headers and body, so a client that calls `{base}/v1/orders?id=7` gets the same
-step it would get from `/attempts`. Browser preflight (`OPTIONS`) requests are
-not attempts.
+step it would get from `/attempts`. In releases after alpha.11, one header is
+recorded: the receipts show which attempts carried the same `Idempotency-Key`.
+The answer is the script's, with or without it. Browser preflight (`OPTIONS`)
+requests are not attempts.
 
 The generation in the path works like the one in an `/attempts` body: after a
 reset, a request to the old generation receives `409` and consumes nothing. To
@@ -140,11 +142,11 @@ Use the generation returned by reset for subsequent attempts and resets. A
 request with a stale generation receives `409` and consumes no attempt. This
 prevents a delayed retry from silently entering the next test generation.
 
-Reset advances the generation, clears retained receipts, and rewinds the
-sequence. It does not replenish the run's lifetime attempt budget, extend its
-expiry, or cancel already-admitted work. Such work keeps its original generation
-and selected response; late completion or cancellation cannot populate the new
-generation's receipts.
+Reset advances the generation, clears retained receipts, forgets idempotency
+keys, and rewinds the sequence. It does not replenish the run's lifetime attempt
+budget, extend its expiry, or cancel already-admitted work. Such work keeps its
+original generation and selected response; late completion or cancellation cannot
+populate the new generation's receipts.
 
 Delete a run when the test finishes:
 
@@ -279,6 +281,11 @@ Outcomes are `pending`, `completed`, `handler_cancelled`, `wait_failed`, or
 count; see the [fault diagnostics contract](response-fixtures.md#transport-faults).
 Current source adds `provider_accepted` to injected pre-header drop receipts
 for the [simulated acceptance scenario](response-fixtures.md#simulate-acceptance-with-a-lost-response).
+In releases after alpha.11, a request with an `Idempotency-Key` adds
+`idempotency_key_first_used_by`, and a repeat adds `replays_attempt`. When the
+Resend route refuses a send with `409` because of its key, `selected_status_code`
+is `409` instead of the step's status, and `fault` is absent. See
+[Retry a Resend email with the same idempotency key](messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
 `elapsed_ms` is `null` while pending; afterwards it records server-side time
 since reservation, including scheduling. The selected status is the configured
 simulation response; it does not become a different status when a wait fails.

@@ -1,6 +1,6 @@
 # Test a Resend or Twilio send with SleepAPI
 
-This example runs the official Node clients against a local SleepAPI server. Resend posts JSON and Twilio posts form data. The test scripts a failure and success for each channel, submits the messages, and checks the four payloads SleepAPI captured.
+This example runs the official Node clients against a local SleepAPI server. Resend posts JSON and Twilio posts form data. The test scripts a failure and success for each channel, submits the messages, and checks the four payloads SleepAPI captured. In releases after alpha.11, it also loses the reply to an email, sends it again with the same `idempotencyKey`, and checks that Resend's client gets the first `id` back.
 
 Start the server with Docker.
 
@@ -30,4 +30,4 @@ const messaging = twilio(accountSid, "synthetic-token", { region: "", edge: "" }
 messaging.api.baseUrl = run.providerBaseUrl("twilio")
 ```
 
-Send the same payload your application sends. For Resend, `from`, `to`, `subject`, and `text` or `html` are required; SleepAPI captures the sender, recipients (`to`, `cc`, `bcc`, `reply_to`), subject, text and HTML. Headers, attachments, tags and other Resend fields are accepted and ignored. For Twilio, `To`, a sender (`From` or `MessagingServiceSid`), and `Body`, `MediaUrl` or `ContentSid` are required; SleepAPI captures the sender (`from` or `messaging_service_sid`), recipient, body, media URLs and `content_sid`, and ignores other parameters such as `StatusCallback`. Provider requests can be up to 256 KiB. Set each step’s JSON `body` to the fields your SDK reads, such as a Resend `id` or Twilio `sid` and `status`. A step without a fixture returns the standard SleepAPI simulation response.
+Send the same payload your application sends. For Resend, `from`, `to`, `subject`, and `text` or `html` are required; SleepAPI captures the sender, recipients (`to`, `cc`, `bcc`, `reply_to`), subject, text and HTML. Headers, attachments, tags and other Resend fields are accepted but not captured. For Twilio, `To`, a sender (`From` or `MessagingServiceSid`), and `Body`, `MediaUrl` or `ContentSid` are required; SleepAPI captures the sender (`from` or `messaging_service_sid`), recipient, body, media URLs and `content_sid`, and ignores other parameters such as `StatusCallback`. Provider requests can be up to 256 KiB. Set each step’s JSON `body` to the fields your SDK reads, such as a Resend `id` or Twilio `sid` and `status`. A step without a fixture returns the standard SleepAPI simulation response.
