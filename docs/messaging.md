@@ -259,7 +259,9 @@ In JavaScript, wait for the worker and inspect its submissions before the
 `api.create_run(&steps).await?`, serialize `run.handle()` with `serde_json`,
 and call `run.delete().await?` after the worker finishes and the test inspects
 the captures. A native reset advances the generation, so a send using the old
-handle gets HTTP 409. An expired or deleted run returns HTTP 404. Runs the
+handle gets HTTP 409. In releases after alpha.11,
+[`error.reason`](recovery-runs.md#limits-and-errors) tells it from the 409 after
+the last scripted step. An expired or deleted run returns HTTP 404. Runs the
 clients create get random IDs, so a handle kept from before a server restart
 also gets HTTP 404. Discard handles when the server restarts.
 

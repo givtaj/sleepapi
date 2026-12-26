@@ -212,20 +212,20 @@ runs only in a container, stop and tell me. Do not change how the worker behaves
    such as a login or a status lookup, give each its own step with a fitting reply (after
    send 2, a lookup finds the message). The list in step 6 does not show which request was
    which, so the test must note them in order, where the worker makes them. If one took a
-   step meant for another kind, such as a send the login's, the test fails with "steps do
-   not fit" and never passes. Then fix the steps.
+   step meant for another kind, or if the list has one that the test did not note, the
+   test fails with "steps do not fit" and never passes. Then fix the steps or the notes.
 5. Let the worker process one small message (under 100 KB) as in production, with real
    timers and its own retries, including those of its queue or scheduler.
 6. The worker is done when no further try is planned, also not by its queue or scheduler.
    A test that has to stop before then fails with "not finished" and never passes. When
    the worker is done, read http://127.0.0.1:3000/runs/RUN_ID/receipts. Its "receipts"
    list has one entry for each request that took a step. Then DELETE
-   http://127.0.0.1:3000/runs/RUN_ID. Count the sends, without the other requests:
+   http://127.0.0.1:3000/runs/RUN_ID. Count the sends in the list:
    0: no send arrived. Fix the test.
    1: fail. The worker did not try again after the rate limit.
    2: pass. It tried again, and sent no second copy after the lost reply. If it stopped
       only because it had no tries left, tell me: it can still send a second copy.
-   3: fail. It sent a second copy after the lost reply. Later sends are refused and not
+   3: fail. It sent a second copy after the lost reply. Later requests are refused and not
       listed. A second copy is safe only if both carry the same idempotency key and the
       provider honors it. SleepAPI does not record that header, so check the code and the
       provider's docs. If it is safe, 3 passes too: tell me the test cannot check the key.
