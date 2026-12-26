@@ -150,16 +150,19 @@
           <p class="eyebrow">Docker + Node.js</p>
           <h2 id="run-heading">Run locally<span class="accent">.</span></h2>
           <p>Keep the Resend or Twilio SDK you already use and point it at SleepAPI. Resend&rsquo;s Node SDK must be version 6.12.4 or newer. Older versions ignore the <code>baseUrl</code> option and send to Resend itself. Use a made-up key in tests. No provider account, no hosted service, and no real email or SMS is sent.</p>
-          <p>Start Docker with Linux containers (AMD64 or ARM64). In a Node.js 20+ project that already sends with the Resend or Twilio SDK, install the client and save one example as <code>worker.mjs</code>. Run <code>node worker.mjs</code> in a second terminal.</p>
-          <p>For a lost reply, follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a>. It scripts a rate limit and then drops the response after acceptance.</p>
+          <p>To see a lost reply first, Docker with Linux containers (AMD64 or ARM64) is all you need. The <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">five-minute quickstart</a> shows the same lost reply by hand, after a rate limit.</p>
+          <p>Steps 1 to 3 also need a Node.js 20+ project that already sends with the Resend or Twilio SDK. Start the server. In a second terminal, install the client, save one example as <code>worker.mjs</code> and run <code>node worker.mjs</code>.</p>
           <a class="inline-link" href="https://github.com/givtaj/sleepapi/blob/main/examples/provider-sdks/README.md">SDK examples <span aria-hidden="true">↗</span></a>
         </div>
         <div class="command-stack">
           <div class="command-card">
+            <div class="command-top"><span>See a lost reply</span><button type="button" data-copy="cmd-demo" hidden>Copy</button></div>
+            <pre tabindex="0" aria-label="Command to run the lost reply demo"><code id="cmd-demo"><span class="kw">docker</span> run --rm ghcr.io/givtaj/sleepapi:0.1.1-alpha.11 demo</code></pre>
+            <p class="expected">Six short steps, then a last line that starts with <code>PASS</code>. No real email is sent.</p>
+          </div>
+          <div class="command-card">
             <div class="command-top"><span><span class="step-no">1</span> Start the server</span><button type="button" data-copy="cmd-docker" hidden>Copy</button></div>
-            <pre tabindex="0" aria-label="Command to start SleepAPI"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi \
-  -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11</code></pre>
+            <pre tabindex="0" aria-label="Command to start SleepAPI"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11</code></pre>
             <p class="expected">Wait for <code>sleepapi listening</code>.</p>
           </div>
           <div class="command-card">

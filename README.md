@@ -334,10 +334,7 @@ Pin a version tag in tests and CI. `latest` follows the newest release.
 Pass the [configuration](#configuration) variables with `-e`:
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
-  -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
-  -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 -e SLEEPAPI_MAX_IN_FLIGHT=128 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 The image sets `SLEEPAPI_ADDR=0.0.0.0:3000` so that the published port works.
@@ -693,9 +690,7 @@ to scheduling and timer resolution; this is not a precise benchmarking clock.
 Allow your frontend's exact origin to enable cross-origin JSON requests:
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 \
-  -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 -e SLEEPAPI_CORS_ORIGINS=http://localhost:5173 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 From a source checkout, the equivalent is
@@ -737,10 +732,7 @@ credentials are not enabled. CORS controls browser access; it is not authenticat
 With Docker, pass each variable with `-e` and choose the host port with `-p`:
 
 ```sh
-docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 \
-  -e SLEEPAPI_MAX_DURATION_MS=60000 \
-  -e SLEEPAPI_MAX_IN_FLIGHT=128 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
+docker run --rm --name sleepapi -p 127.0.0.1:3100:3000 -e SLEEPAPI_MAX_DURATION_MS=60000 -e SLEEPAPI_MAX_IN_FLIGHT=128 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 From a source checkout:
