@@ -140,7 +140,7 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         .0,
         StatusCode::CREATED
     );
-    // Both steps are used, so an extra send is refused and not listed.
+    // Both steps are used, so an extra send is refused, and listed with its 409.
     for (path, media, payload) in [
         (&email_path, JSON, emailed.as_str()),
         (&sms_path, FORM, sms),
@@ -154,7 +154,9 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         captured["messages"],
         json!([
             {"attempt":1,"status":200,"channel":"email","message":{"from":"test@example.test","to":"reader@example.test","subject":"test","text":"mail"}},
-            {"attempt":2,"status":201,"channel":"sms","message":{"from":"+1000","to":"+2000","text":"Hi + you"}}
+            {"attempt":2,"status":201,"channel":"sms","message":{"from":"+1000","to":"+2000","text":"Hi + you"}},
+            {"attempt":3,"status":409,"channel":"email","message":{"from":"test@example.test","to":"reader@example.test","subject":"test","text":"mail"}},
+            {"attempt":4,"status":409,"channel":"sms","message":{"from":"+1000","to":"+2000","text":"Hi + you"}}
         ])
     );
 }

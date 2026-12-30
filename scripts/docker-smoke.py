@@ -184,8 +184,9 @@ def check_recovery_run(port):
     require(status == 409, "exhausted sequence must reject further attempts")
     status, _, body = request(port, "GET", path + "/receipts")
     receipts = json.loads(body)["receipts"]
-    require(status == 200 and len(receipts) == 3 and all(r["outcome"] == "completed" for r in receipts),
-            "recovery receipts missing completed attempts")
+    require(status == 200 and all(r["outcome"] == "completed" for r in receipts)
+            and [r["selected_status_code"] for r in receipts] == [503, 503, 200, 409],
+            "recovery receipts missing completed attempts or the refused one")
     status, _, body = request(port, "POST", path + "/reset", {"generation": generation})
     reset = json.loads(body)
     require(status == 200 and reset["generation"] == generation + 1 and reset["retained_receipts"] == 0,
