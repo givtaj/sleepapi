@@ -9,26 +9,20 @@ use axum::{
         DefaultBodyLimit, FromRequest, Path, Request, State,
         rejection::{JsonRejection, PathRejection},
     },
-    http::{HeaderMap, HeaderValue, StatusCode, Version, header},
-    response::{IntoResponse, Response},
+    http::{HeaderValue, StatusCode, Version, header},
+    response::Response,
     routing::post,
 };
 use serde::Deserialize;
-use serde_json::{Value, json, value::RawValue};
 
 use crate::{
-    AppState, Object, aws,
+    AppState, Object,
     error::ApiError,
-    runs::{
-        Connection, Email, IDEMPOTENCY_KEY, IdempotencyKey, Message, Recipients, Sms,
-        execute_attempt, fingerprint, parse_generation,
-    },
+    runs::{Connection, Email, Message, Recipients, Sms, execute_attempt, parse_generation},
 };
 
 /// Provider payloads carry HTML bodies and small inline attachments.
 const MAX_PROVIDER_BODY_BYTES: usize = 256 * 1024;
-/// Resend's documented limit.
-const MAX_IDEMPOTENCY_KEY_CHARS: usize = 256;
 
 pub(crate) fn routes() -> Router<AppState> {
     Router::new()
@@ -40,13 +34,11 @@ pub(crate) fn routes() -> Router<AppState> {
             "/runs/{id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json",
             post(twilio),
         )
-        .merge(aws::routes())
         .layer(DefaultBodyLimit::max(MAX_PROVIDER_BODY_BYTES))
 }
 
 /// The Resend `POST /emails` body. Unlisted fields (headers, attachments, tags,
-/// scheduled_at, and so on) are accepted and ignored, but a retry with the same
-/// idempotency key has to repeat them.
+/// scheduled_at, and so on) are accepted and ignored.
 #[derive(Deserialize)]
 struct ResendEmail {
     from: String,
@@ -59,36 +51,16 @@ struct ResendEmail {
     reply_to: Option<Recipients>,
 }
 
-/// An error in Resend's shape, which its SDKs decode.
-pub(crate) fn resend_error(status: StatusCode, name: &str, message: &str) -> Value {
-    json!({ "statusCode": status.as_u16(), "name": name, "message": message })
-}
-
 async fn resend(
     State(state): State<AppState>,
     path: Result<Path<(String, String)>, PathRejection>,
     version: Version,
     connection: Connection,
-    headers: HeaderMap,
-    payload: Result<Json<Box<RawValue>>, JsonRejection>,
+    payload: Result<Json<Object<ResendEmail>>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let Path((id, generation)) = path.map_err(invalid_path)?;
     let generation = parse_generation(&generation)?;
-    if headers
-        .get(IDEMPOTENCY_KEY)
-        .is_some_and(|key| key.is_empty() || key.len() > MAX_IDEMPOTENCY_KEY_CHARS)
-    {
-        let status = StatusCode::BAD_REQUEST;
-        let error = resend_error(
-            status,
-            "invalid_idempotency_key",
-            "The idempotency key must contain 1 to 256 characters.",
-        );
-        return Ok((status, Json(error)).into_response());
-    }
-    let Json(body) = payload?;
-    let body = body.get().as_bytes();
-    let Json(Object(email)) = Json::<Object<ResendEmail>>::from_bytes(body)?;
+    let Json(Object(email)) = payload?;
     require_sender(&email.from)?;
     let message = Message::Email(Email {
         from: Some(email.from),
@@ -101,21 +73,7 @@ async fn resend(
         reply_to: email.reply_to.map(Recipients::compact),
     });
     message.validate()?;
-    let mut key = IdempotencyKey::read(&headers);
-    if let Some(key) = &mut key {
-        let Json(body) = Json::<Value>::from_bytes(body)?;
-        key.body = Some(fingerprint(body));
-    }
-    execute_attempt(
-        state,
-        id,
-        version,
-        connection,
-        generation,
-        key,
-        Some(message),
-    )
-    .await
+    execute_attempt(state, id, version, connection, generation, Some(message)).await
 }
 
 /// The Twilio Messages create form, read as ordered pairs because `MediaUrl`
@@ -162,12 +120,33 @@ async fn twilio(
     path: Result<Path<(String, String, String)>, PathRejection>,
     version: Version,
     connection: Connection,
-    request: Request,
+    mut request: Request,
 ) -> Result<Response, ApiError> {
     let Path((id, generation, _account)) = path.map_err(invalid_path)?;
     let generation = parse_generation(&generation)?;
-    let key = IdempotencyKey::read(request.headers());
-    let sms = TwilioSms::parse(read_form(request, &state).await?)?;
+    let media = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<mime::Mime>().ok());
+    if media
+        .is_none_or(|media| media.essence_str() != mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
+    {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "expected application/x-www-form-urlencoded",
+        ));
+    }
+    // Axum Form checks the raw header with a case-sensitive prefix match.
+    // Normalize the verified media type before delegating body limits and decoding.
+    request.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/x-www-form-urlencoded"),
+    );
+    let Form(pairs) = Form::<Vec<(String, String)>>::from_request(request, &state)
+        .await
+        .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
+    let sms = TwilioSms::parse(pairs)?;
     let sender = [&sms.from, &sms.messaging_service_sid]
         .into_iter()
         .flatten()
@@ -191,49 +170,10 @@ async fn twilio(
         media_urls: sms.media_urls,
         content_sid: sms.content_sid,
     });
-    execute_attempt(
-        state,
-        id,
-        version,
-        connection,
-        generation,
-        key,
-        Some(message),
-    )
-    .await
+    execute_attempt(state, id, version, connection, generation, Some(message)).await
 }
 
-/// The fields of a form in their order, because a name can repeat.
-pub(crate) async fn read_form(
-    mut request: Request,
-    state: &AppState,
-) -> Result<Vec<(String, String)>, ApiError> {
-    let media = request
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<mime::Mime>().ok());
-    if media
-        .is_none_or(|media| media.essence_str() != mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
-    {
-        return Err(ApiError::new(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "expected application/x-www-form-urlencoded",
-        ));
-    }
-    // Axum Form checks the raw header with a case-sensitive prefix match.
-    // Normalize the verified media type before delegating body limits and decoding.
-    request.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/x-www-form-urlencoded"),
-    );
-    let Form(fields) = Form::<Vec<(String, String)>>::from_request(request, state)
-        .await
-        .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
-    Ok(fields)
-}
-
-pub(crate) fn invalid_path(error: PathRejection) -> ApiError {
+fn invalid_path(error: PathRejection) -> ApiError {
     ApiError::new(error.status(), error.body_text())
 }
 

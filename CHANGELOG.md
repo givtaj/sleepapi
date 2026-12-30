@@ -9,29 +9,6 @@
   unknown fields in an error body, or a test that compares a whole `409` body.
   The embedded WebAssembly and WASI HTTP builds do not have it. See
   [Limits and errors](docs/recovery-runs.md#limits-and-errors).
-- A retry with the same `Idempotency-Key` now counts as one email on the Resend
-  route: it gets the first answer again, as at Resend. The same key with another
-  body gets HTTP 409 `invalid_idempotent_request`, and while the first request is
-  still running HTTP 409 `concurrent_idempotent_requests`. An empty key, or one
-  longer than 256 characters, gets HTTP 400 `invalid_idempotency_key`. A scripted
-  failure happens as written, with or without a key.
-  The messages and receipts have two new fields: `idempotency_key_first_used_by`
-  shows which attempts of a run carried the same key, on every route, and
-  `replays_attempt` marks a send that was no new email. `/metadata` reports
-  `idempotency_keys: true`. Sends without a key work as before. A test whose
-  worker sends a key can notice the change:
-  - Two successes in the script: the second send now gets the first answer.
-  - One key for different emails: the second email now gets a 409.
-  - A comparison of a whole receipt or message entry: the new fields appear.
-
-  See [Retry a Resend email with the same idempotency key](docs/messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
-- A run now also answers like AWS's email service SES (`SendEmail` of version 2)
-  and its SMS service SNS (`Publish` to a phone number), so a test can point the
-  real AWS SDK at SleepAPI. It shows what the SDK does by itself: after a lost
-  reply it sends again, and one call becomes two messages. In `@sleepapi/client`,
-  `providerBaseUrl("ses")` and `providerBaseUrl("sns")` give the addresses. Raw
-  and template content, and `Publish` to a topic, are refused. See
-  [Send with the AWS SDK](docs/messaging.md#send-with-the-aws-sdk).
 
 ## 0.1.1-alpha.11 — 2026-12-25
 

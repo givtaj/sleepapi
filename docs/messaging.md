@@ -17,7 +17,6 @@ refer to the repository root. To check a running native server, use
 | Browser or Node without a service (frozen) | Build the embedded WASM module and pass its fetch function to the JS SDK | Async sends, cancellation, retries and logical lost replies inside one process |
 | Application calling a WASI HTTP host (frozen) | Serve the component with a host that reuses the same instance and point the SDK at its URL | Complete HTTP responses, delays, fixtures, and captures across requests |
 | Existing Resend or Twilio integration | Set the official SDK's base URL to the configured native or Docker run. Resend's Node SDK must be version 6.12.4 or newer. | The SDK's real send request, including HTML, several recipients and media, and response parsing |
-| Existing AWS integration: SES email or SNS text messages, in releases after alpha.11 | Set the [AWS SDK's endpoint](#send-with-the-aws-sdk) to the configured native or Docker run | The SDK's real send request, its own retries, and response parsing |
 
 ## Embed the library in a Rust app
 
@@ -181,170 +180,6 @@ For an existing vendor integration, the example configures the official Resend
 and Twilio clients with synthetic credentials and run-specific base URLs.
 Response fixtures supply the provider's JSON fields. [Run the vendor SDKs](../examples/provider-sdks/README.md)
 
-## Retry a Resend email with the same idempotency key
-
-This works in releases after alpha.11. A server that supports it reports
-`idempotency_keys: true` in [`/metadata`](server-metadata.md).
-
-Resend lets a program send an `Idempotency-Key` header with each email. If a
-reply gets lost and the program sends the same email again with the same key,
-Resend gives the first answer again and sends no second email. The run's Resend
-route does the same:
-
-```js
-const resend = new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") });
-await resend.emails.send(email, { idempotencyKey: "order-12/receipt" });
-```
-
-The script decides what happens to each request, and the key decides whether a
-success is a new email or the old answer. Every request takes the next step and
-waits as long as that step says, a repeat too. A step that fails (a status
-outside 2xx, or `connection_drop`) happens as written. A success step first goes
-through Resend's checks, in this order:
-
-| The key | What happens |
-| --- | --- |
-| is on another request that is still running | `409`, `concurrent_idempotent_requests` |
-| already sent an email, with another body | `409`, `invalid_idempotent_request` |
-| already sent an email, with the same body | The first answer again, with its status. No new email |
-| has sent no email yet | A new email |
-
-A fault still applies to a repeat: `accept_then_drop` loses the first answer once
-more, and `truncated_response` cuts the text of its own step. A `409` from these
-checks replaces the step's fixture and fault.
-
-An empty key, or one longer than 256 characters, gets `400`,
-`invalid_idempotency_key`, and uses no step. All three errors have Resend's
-fields `statusCode`, `name` and `message`; the words of `message` are SleepAPI's.
-The names and the order come from Resend's
-[page on keys](https://resend.com/docs/dashboard/emails/idempotency-keys),
-[list of errors](https://resend.com/docs/api-reference/errors) and
-[article](https://resend.com/blog/engineering-idempotency-keys).
-
-Resend's pages leave three points open. SleepAPI chose:
-
-- **A failed step leaves the key as it was.** After a scripted `429` or `503`,
-  the next try is a new email if none was sent before.
-- **"The same body" means the same JSON, whatever the order of its fields.** All
-  fields count, also those SleepAPI does not capture, such as tags.
-- **A success counts as sent when the client gives up while it waits.** The next
-  try with the same key gets the first answer.
-
-A key counts within one run and one generation. A reset forgets it. Resend keeps
-a key for 24 hours; here it lasts until the run is reset or ends.
-
-### See whether both sends carried the same key
-
-Two fields in `/messages` and `/receipts` show it. Each is there only when it
-applies:
-
-| Field | Meaning |
-| --- | --- |
-| `idempotency_key_first_used_by` | The number of the attempt that first carried this key. Two sends with the same number carried the same key |
-| `replays_attempt` | The number of the attempt that this send repeats. It was no new email |
-
-An attempt's `status` is still the one its own step configures, except that a
-send these checks refused shows `409`. A repeat therefore shows the status of
-its own step, even if the first answer had another one.
-
-All attempt routes of a run record the first field: `/http`, `/attempts`,
-`/email`, `/sms` and Twilio's route as well. Only the Resend route compares
-bodies and gives the first answer again. SleepAPI does not show the key, which
-can hold personal data, and keeps only a fingerprint of it.
-
-## Send with the AWS SDK
-
-This works in releases after alpha.11. A program that sends email with SES
-(`SendEmail` of version 2) or text messages with SNS (`Publish` to a phone
-number) keeps its calls and types. In a test, only its clients change:
-
-```js
-const test = { region: "us-east-1", credentials: { accessKeyId: "test", secretAccessKey: "test" } };
-const ses = new SESv2Client({ ...test, endpoint: run.providerBaseUrl("ses") });
-const sns = new SNSClient({ ...test, endpoint: run.providerBaseUrl("sns") });
-```
-
-If you can't change the code, set four environment variables for the program:
-
-```sh
-AWS_ENDPOINT_URL_SESV2=http://127.0.0.1:3000/runs/receipt-email/providers/latest/ses
-AWS_REGION=us-east-1
-AWS_ACCESS_KEY_ID=test
-AWS_SECRET_ACCESS_KEY=test
-```
-
-For SNS the first one is `AWS_ENDPOINT_URL_SNS`, and its address ends in `/sns`.
-`receipt-email` is the ID of a run, for example one
-[from a runs file](recovery-runs.md#load-runs-from-a-file-at-startup).
-
-Always use made-up keys. If an SDK ignores the address, it calls AWS itself, and
-AWS refuses a request whose access key it doesn't know
-([HTTP 403](https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html)),
-so no message goes out. Three things to check:
-
-- **Unset `AWS_PROFILE`.** The JavaScript SDK prefers a profile to the two key
-  variables, so it would use the profile's real keys. Keys in your code win over
-  both.
-- **The SDK's version.** The JavaScript SDK reads the two address variables from
-  version 3.428.0 on, but not in 3.844.0. For other languages, see
-  [AWS's table](https://docs.aws.amazon.com/sdkref/latest/guide/feature-ss-endpoints.html).
-- **`AWS_IGNORE_CONFIGURED_ENDPOINT_URLS`.** If it is `true`, the SDK ignores the
-  address variables.
-
-### What a lost reply does
-
-The SDK makes up to three attempts by itself, and neither operation has an
-idempotency key for a repeat. So one call can send two messages. With
-`accept_then_drop` as the first step and a success as the second:
-
-| The client | The call | `/messages` shows |
-| --- | --- | --- |
-| The SDK's own settings | Succeeds, with `$metadata.attempts` 2 | Two emails |
-| `maxAttempts: 1` | Fails with `TimeoutError` | One email, although the call failed |
-
-Each request takes one step, the SDK's repeats too. A success gets a `MessageId`
-made of the run's ID, the generation and the attempt. A failure gets AWS's name
-for its status, such as `TooManyRequestsException` for a `429` from SES and
-`Throttled` for one from SNS.
-
-For another AWS error, write the answer yourself. SES answers in JSON:
-
-```js
-{ status: 400, body: { __type: "MessageRejected", message: "Email address is not verified." } }
-```
-
-SNS answers in XML, which takes a [fixture](response-fixtures.md) in `POST /runs`.
-A step with `retryAfterSeconds` is your own answer too, so it has no AWS name
-unless you write one. Without it, a `429` or `503` carries `Retry-After: 1`.
-
-### What SleepAPI refuses
-
-These requests get `400` and use no step:
-
-- Raw or template content. Only `Content.Simple` works.
-- An email without an address in `ToAddresses`, for example with only
-  `BccAddresses`.
-- `Publish` to a topic or target, and every other SNS action.
-
-The SDK reports SleepAPI's own refusals as errors with SleepAPI's names, such as
-`sequence_exhausted` for a request after the last step.
-
-A request can be up to 256 KiB. Fields that SleepAPI doesn't capture, such as
-`EmailTags`, attachments or an SMS sender name, are ignored. The signature isn't
-checked, and neither it nor the key appears in the messages, the receipts or the
-log.
-
-### Two traps in the JavaScript SDK
-
-- **`requestTimeout` alone ends nothing.** It only logs a warning. Add
-  `throwOnRequestTimeout: true`, or use `socketTimeout`. Without them the SDK
-  gives up only after five minutes of silence. If your limit ends the wait for a
-  late reply, that message was still sent, and the SDK sends another one.
-- **A long `Retry-After` is cut short.** The SDK waits at most five seconds longer
-  than its own pause, and then sends again.
-
-[Runnable example with the AWS SDK](../examples/provider-sdks/aws.mjs)
-
 ## Give a separate worker an existing run
 
 Let the test own the scenario and give the worker a sender for that run. Both
@@ -424,7 +259,9 @@ In JavaScript, wait for the worker and inspect its submissions before the
 `api.create_run(&steps).await?`, serialize `run.handle()` with `serde_json`,
 and call `run.delete().await?` after the worker finishes and the test inspects
 the captures. A native reset advances the generation, so a send using the old
-handle gets HTTP 409. An expired or deleted run returns HTTP 404. Runs the
+handle gets HTTP 409. In releases after alpha.11,
+[`error.reason`](recovery-runs.md#limits-and-errors) tells it from the 409 after
+the last scripted step. An expired or deleted run returns HTTP 404. Runs the
 clients create get random IDs, so a handle kept from before a server restart
 also gets HTTP 404. Discard handles when the server restarts.
 
@@ -486,9 +323,8 @@ sequence in admission order. Separate runs isolate independent workers.
 | `DELETE /runs/{id}` | Release the run and its diagnostic data |
 
 The server captures the message when it admits the attempt, before the wait or
-fault. A captured status is the configured status, or `409` for a send that an
-[idempotency key check](#retry-a-resend-email-with-the-same-idempotency-key)
-refused. Check the receipt for the server outcome, and check the worker for what it received. Capture is bounded to
+fault. A captured status is the configured status. Check the receipt for the
+server outcome, and check the worker for what it received. Capture is bounded to
 the 32 most recent admissions. Generic attempts count toward that window. Invalid
 envelopes, stale generations and rejected admissions consume no step. The native
 server enforces its existing 8 KiB request limit. Runs and submitted content

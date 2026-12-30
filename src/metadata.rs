@@ -39,7 +39,6 @@ pub(crate) async fn get(
                 "accept_then_drop": faults,
                 "truncated_response": faults,
                 "runs_file": true,
-                "idempotency_keys": true,
                 "persistent_runs": false,
             },
             "protocols": { "transport_faults": [format!("{:?}", transport::FAULT_HTTP_VERSION)] },

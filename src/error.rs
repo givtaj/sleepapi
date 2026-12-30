@@ -117,8 +117,8 @@ pub(crate) fn with_retry_after(mut response: Response) -> Response {
 }
 
 pub(crate) struct ApiError {
-    pub status: StatusCode,
-    pub error: ErrorDetails,
+    status: StatusCode,
+    error: ErrorDetails,
 }
 
 impl ApiError {

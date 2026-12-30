@@ -1,47 +1,59 @@
 name: CI
 on:
   workflow_dispatch:
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  check:
-    name: One-off check of the AWS SDKs
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
+  first-try:
+    name: The README's first block on a clean machine / ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22.20.0'
-          package-manager-cache: false
-      - name: Build and start the server, and keep AWS out of reach
+      - name: What the machine has before
         run: |
-          echo "127.0.0.1 email.us-east-1.amazonaws.com sns.us-east-1.amazonaws.com" | sudo tee -a /etc/hosts
-          docker build --tag sleepapi:ci .
-          docker run --detach --publish 127.0.0.1:3000:3000 sleepapi:ci
-          npm ci --prefix examples/provider-sdks --ignore-scripts
-          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 http://127.0.0.1:3000/health
-      - name: JavaScript
-        run: node examples/provider-sdks/check.mjs
-      - name: Older versions of the JavaScript SDK
+          uname -sm
+          docker version --format 'Docker {{.Server.Version}}, {{.Server.Os}}/{{.Server.Arch}}'
+          docker images --format '{{.Repository}}:{{.Tag}}' | grep -c sleepapi || echo "no SleepAPI image yet"
+      - name: The README as a visitor gets it
         run: |
-          try() {
-            dir=$(mktemp -d); cp examples/provider-sdks/check-old.mjs "$dir/"; cd "$dir"; echo '{"type":"module"}' > package.json
-            npm install --ignore-scripts --no-audit --no-fund --silent ${2:+--before=$2} "@aws-sdk/client-sesv2@$1"
-            printf '%s installed %s, endpoint part %s: ' "$1" "${2:-today}" "$(node -p 'try { require("@smithy/middleware-endpoint/package.json").version } catch { "in core" }')"
-            node check-old.mjs; cd - > /dev/null
-          }
-          try 3.427.0 2023-10-11
-          try 3.427.0
-          try 3.428.0 2023-10-13
-          try 3.428.0
-          try 3.840.0 2025-07-12
-          try 3.844.0 2025-07-12
-          try 3.844.0
-          try 3.1192.0
-      - name: Python
+          curl -fsSL https://raw.githubusercontent.com/givtaj/sleepapi/main/README.md -o README.md
+          python3 - <<'PY'
+          import re
+          text = open("README.md", encoding="utf-8").read()
+          start = text.index("```sh\n") + 6
+          end = text.index("```", start)
+          open("first.sh", "w").write(text[start:end])
+          start = text.index("```text\n", end) + 8
+          open("promised.txt", "w").write(text[start:text.index("```", start)])
+          PY
+          cat first.sh
+      - name: The first block, as written
         run: |
-          python3 -m venv venv && ./venv/bin/pip install --quiet boto3
-          ./venv/bin/python examples/provider-sdks/check.py
+          set +e
+          start=$(date +%s%N)
+          bash first.sh > out.txt 2> err.txt
+          code=$?
+          end=$(date +%s%N)
+          echo "exit $code after $(( (end - start) / 1000000 )) ms, the download included"
+          echo "--- output"; cat out.txt
+          echo "--- what Docker says beside it"; cat err.txt
+          sed -E 's#(127\.0\.0\.1:)[0-9]+#\1PORT#' out.txt > a.txt
+          sed -E 's#(127\.0\.0\.1:)[0-9]+#\1PORT#' promised.txt > b.txt
+          if diff a.txt b.txt; then echo "RESULT: the output is the promised one, except the port"; else echo "RESULT: the output differs from the promised one"; fi
+          [ "$code" = 0 ] && [ $(( (end - start) / 1000000000 )) -lt 300 ]
+      - name: The command in the README's table, as written
+        run: |
+          set +e
+          command=$(grep -oE '`docker run [^`]*`' README.md | head -1 | tr -d '`')
+          echo "$command"
+          docker rmi --force ghcr.io/givtaj/sleepapi:0.1.1-alpha.11 > /dev/null
+          bash -c "$command" > table.txt 2>&1 &
+          for i in $(seq 1 60); do grep -q 'sleepapi listening' table.txt && break; sleep 1; done
+          echo "--- what it prints"; cat table.txt
+          echo "--- a call to the server from another terminal"
+          curl -sS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:3000/health
+          docker ps --format '{{.Image}} ports: "{{.Ports}}"'
+          docker stop $(docker ps -q) > /dev/null

@@ -45,15 +45,8 @@ export interface Email {
 export interface Attempt<C extends "email" | "sms", M> {
   attempt: number;
   channel: C;
-  /**
-   * Configured response status, or 409 when an idempotency key check refused the send.
-   * A transport fault can prevent the client from observing it.
-   */
+  /** Configured response status. A transport fault can prevent the client from observing it. */
   status: number;
-  /** The attempt that first carried this send's `Idempotency-Key`. Absent without a key. */
-  idempotency_key_first_used_by?: number;
-  /** The attempt that this send repeats. Present only when it was no new email. */
-  replays_attempt?: number;
   message: M;
 }
 
@@ -70,10 +63,6 @@ export interface Receipt {
   injection_stage?: "before_headers" | "after_body_prefix";
   injected_body_bytes?: number;
   provider_accepted?: boolean;
-  /** The attempt that first carried this request's `Idempotency-Key`. Absent without a key. */
-  idempotency_key_first_used_by?: number;
-  /** The attempt that this send repeats. Present only when it was no new email. */
-  replays_attempt?: number;
 }
 
 /** Serializable coordinates for one run on the connected SleepAPI server. */
@@ -90,11 +79,7 @@ export interface AttachedSender {
 export interface MessagingRun extends AttachedSender {
   /** Copy the handle for the configured channel while the withRun callback is active. */
   handle(channel: "email" | "sms"): RunHandle;
-  /**
-   * The address for the provider's own SDK. `ses` and `sns` are the email and SMS
-   * services of AWS, and need a SleepAPI server newer than alpha.11.
-   */
-  providerBaseUrl(provider: "resend" | "twilio" | "ses" | "sns"): string;
+  providerBaseUrl(provider: "resend" | "twilio"): string;
   emailAttempts(): Promise<Attempt<"email", Email>[]>;
   smsAttempts(): Promise<Attempt<"sms", Sms>[]>;
   emailReceipts(): Promise<Receipt[]>;
