@@ -3,7 +3,7 @@
 use std::{
     collections::{HashMap, VecDeque},
     fs::File,
-    hash::{BuildHasher, Hasher, RandomState},
+    hash::{BuildHasher, DefaultHasher, Hash, Hasher, RandomState},
     io::{self, Read},
     path::Path as FilePath,
     sync::{Arc, Mutex, MutexGuard},
@@ -16,7 +16,7 @@ use axum::{
         ConnectInfo, Path, State,
         rejection::{JsonRejection, PathRejection},
     },
-    http::{HeaderValue, StatusCode, Version, header},
+    http::{HeaderMap, HeaderValue, StatusCode, Version, header},
     response::{IntoResponse, Response},
     routing::{MethodRouter, get, post},
 };
@@ -28,6 +28,7 @@ use crate::{
     AppState, WaitMethod, default_duration,
     error::{ApiError, ErrorDetails, validate_simulated_status, with_simulation_headers},
     json_object::{self, Object},
+    providers::resend_error,
     transport::{self, FaultConnection},
 };
 
@@ -41,6 +42,7 @@ const MAX_TTL_MS: u64 = 3_600_000;
 /// Far above 64 runs of the 8 KiB that `POST /runs` accepts for each.
 const MAX_RUNS_FILE_BYTES: u64 = 1024 * 1024;
 const MAX_RUN_ID_CHARS: usize = 64;
+pub(crate) const IDEMPOTENCY_KEY: &str = "idempotency-key";
 
 #[derive(Default)]
 pub(crate) struct RunStore {
@@ -56,6 +58,50 @@ struct Run {
     expires_at: Option<Instant>,
     sequence: Vec<Step>,
     receipts: VecDeque<Receipt>,
+    /// The current generation's idempotency keys, by fingerprint.
+    keys: HashMap<u64, KeyUse>,
+}
+
+/// The `Idempotency-Key` of a request. A key can hold personal data, so only
+/// its fingerprint is kept.
+#[derive(Clone, Copy)]
+pub(crate) struct IdempotencyKey {
+    key: u64,
+    /// The fingerprint of the request body, on a route whose provider documents
+    /// keys. Other routes only record the key.
+    pub(crate) body: Option<u64>,
+}
+
+impl IdempotencyKey {
+    pub(crate) fn read(headers: &HeaderMap) -> Option<Self> {
+        let key = headers.get(IDEMPOTENCY_KEY).filter(|key| !key.is_empty())?;
+        Some(IdempotencyKey {
+            key: fingerprint(key),
+            body: None,
+        })
+    }
+}
+
+/// Equal JSON values have the same fingerprint, whatever the order of their fields.
+pub(crate) fn fingerprint(value: impl Hash) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    value.hash(&mut hasher);
+    hasher.finish()
+}
+
+struct KeyUse {
+    first_attempt: usize,
+    /// Unfinished attempts that carry the key, on a route that checks it.
+    running: usize,
+    accepted: Option<Accepted>,
+}
+
+/// The one email sent with a key. Its answer comes from the attempt's step.
+#[derive(Clone, Copy)]
+struct Accepted {
+    attempt: usize,
+    body: u64,
+    elapsed_ms: f64,
 }
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -78,6 +124,24 @@ struct Step {
         skip_serializing_if = "Option::is_none"
     )]
     fault: Option<Fault>,
+}
+
+impl Step {
+    fn is_success(&self) -> bool {
+        (200..300).contains(&self.status_code)
+            && !matches!(self.fault, Some(Fault::ConnectionDrop {}))
+    }
+
+    /// Answers with Resend's conflict instead of the scripted success. Only the
+    /// wait stays.
+    fn refuse(&mut self, name: &str, message: &str) {
+        let status = StatusCode::CONFLICT;
+        self.status_code = status.as_u16();
+        self.fixture = Some(crate::fixtures::Fixture::json(&resend_error(
+            status, name, message,
+        )));
+        self.fault = None;
+    }
 }
 
 #[derive(Clone, Copy, Deserialize, Serialize)]
@@ -261,6 +325,10 @@ impl Message {
 struct CapturedMessage<'a> {
     attempt: usize,
     status: u16,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    idempotency_key_first_used_by: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replays_attempt: Option<usize>,
     #[serde(flatten)]
     message: &'a Message,
 }
@@ -283,6 +351,10 @@ struct Receipt {
     injection_stage: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     injected_body_bytes: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    idempotency_key_first_used_by: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    replays_attempt: Option<usize>,
     // Shares the receipt's admission, generation, and eviction lifetime.
     // Only the messages endpoint exposes request content.
     #[serde(skip)]
@@ -321,6 +393,7 @@ impl Run {
             expires_at: ttl_ms.map(|ttl_ms| now + Duration::from_millis(ttl_ms)),
             sequence,
             receipts: VecDeque::new(),
+            keys: HashMap::new(),
         }
     }
 
@@ -571,7 +644,8 @@ fn passthrough_route() -> MethodRouter<AppState> {
     let handler = async |State(state): State<AppState>,
                          path: Result<Path<HashMap<String, String>>, PathRejection>,
                          version: Version,
-                         connection: Connection| {
+                         connection: Connection,
+                         headers: HeaderMap| {
         let Path(params) =
             path.map_err(|error| ApiError::new(error.status(), error.body_text()))?;
         let generation = parse_generation(&params["generation"])?;
@@ -581,6 +655,7 @@ fn passthrough_route() -> MethodRouter<AppState> {
             version,
             connection,
             generation,
+            IdempotencyKey::read(&headers),
             None,
         )
         .await
@@ -702,6 +777,8 @@ async fn messages(
             Some(CapturedMessage {
                 attempt: receipt.attempt,
                 status: receipt.selected_status_code,
+                idempotency_key_first_used_by: receipt.idempotency_key_first_used_by,
+                replays_attempt: receipt.replays_attempt,
                 message: receipt.message.as_deref()?,
             })
         })
@@ -734,6 +811,7 @@ async fn reset(
         })?;
         run.generation_attempts = 0;
         run.receipts.clear();
+        run.keys.clear();
         run.summary(&id, now)
     };
     Ok(Json(summary))
@@ -757,7 +835,11 @@ struct AttemptGuard {
     generation: u64,
     attempt: usize,
     started: Instant,
+    elapsed_ms: f64,
     finished: bool,
+    key: Option<IdempotencyKey>,
+    /// The attempt is a new email, not a failure, a refusal or a repeat.
+    accepts: bool,
 }
 
 impl AttemptGuard {
@@ -774,18 +856,34 @@ impl AttemptGuard {
             return;
         }
         self.finished = true;
+        self.elapsed_ms = self.started.elapsed().as_secs_f64() * 1000.0;
         // Cancellation cleanup cannot return an API error. A poisoned store is
         // unavailable to future handlers too; do not panic during unwinding.
         let Ok(mut store) = self.store.lock() else {
             return;
         };
-        let now = Instant::now();
-        store.prune(now);
+        store.prune(Instant::now());
         let Some(run) = store.runs.get_mut(&self.run_id) else {
             return;
         };
         if run.generation != self.generation {
             return;
+        }
+        if let Some(IdempotencyKey {
+            key,
+            body: Some(body),
+        }) = self.key
+            && let Some(used) = run.keys.get_mut(&key)
+        {
+            used.running -= 1;
+            // A client that gave up on a success still sent the email.
+            if self.accepts && !matches!(outcome, Outcome::WaitFailed) {
+                used.accepted = Some(Accepted {
+                    attempt: self.attempt,
+                    body,
+                    elapsed_ms: self.elapsed_ms,
+                });
+            }
         }
         // Never insert here: a reset, deletion, expiry, or retention eviction
         // must not be undone by an old request finishing or being dropped.
@@ -794,7 +892,7 @@ impl AttemptGuard {
                 // Publish the simulated acceptance and response loss together
                 // before the body returns its intentional transport error.
                 receipt.provider_accepted = match receipt.fault {
-                    Some(Fault::AcceptThenDrop {}) => Some(true),
+                    Some(Fault::AcceptThenDrop {}) => Some(receipt.replays_attempt.is_none()),
                     Some(Fault::ConnectionDrop {}) => Some(false),
                     _ => None,
                 };
@@ -802,7 +900,7 @@ impl AttemptGuard {
                 receipt.injected_body_bytes = Some(bytes);
             }
             receipt.outcome = outcome;
-            receipt.elapsed_ms = Some(now.duration_since(self.started).as_secs_f64() * 1000.0);
+            receipt.elapsed_ms = Some(self.elapsed_ms);
         }
     }
 }
@@ -823,6 +921,7 @@ fn message_route<M: DeserializeOwned + Send + 'static>(
                     path: Result<Path<String>, PathRejection>,
                     version: Version,
                     connection: Connection,
+                    headers: HeaderMap,
                     payload: Result<Json<Object<SendRequest<M>>>, JsonRejection>| {
             let id = path_id(path)?;
             let Json(Object(request)) = payload.map_err(ApiError::from)?;
@@ -834,6 +933,7 @@ fn message_route<M: DeserializeOwned + Send + 'static>(
                 version,
                 connection,
                 Some(request.generation),
+                IdempotencyKey::read(&headers),
                 Some(message),
             )
             .await
@@ -846,6 +946,7 @@ async fn attempt(
     path: Result<Path<String>, PathRejection>,
     version: Version,
     connection: Connection,
+    headers: HeaderMap,
     payload: Result<Json<Object<GenerationRequest>>, JsonRejection>,
 ) -> Result<Response, ApiError> {
     let id = path_id(path)?;
@@ -856,6 +957,7 @@ async fn attempt(
         version,
         connection,
         Some(request.generation),
+        IdempotencyKey::read(&headers),
         None,
     )
     .await
@@ -867,6 +969,7 @@ pub(crate) async fn execute_attempt(
     version: Version,
     connection: Connection,
     generation: Option<u64>,
+    key: Option<IdempotencyKey>,
     message: Option<Message>,
 ) -> Result<Response, ApiError> {
     let operation = message.as_ref().map_or("run", Message::channel);
@@ -877,7 +980,7 @@ pub(crate) async fn execute_attempt(
         .clone()
         .try_acquire_owned()
         .map_err(|_| ApiError::capacity_exceeded())?;
-    let (step, mut guard) = {
+    let (step, repeat, mut guard) = {
         let mut store = lock(&state.runs)?;
         let now = Instant::now();
         store.prune(now);
@@ -891,7 +994,7 @@ pub(crate) async fn execute_attempt(
                 "run attempt budget exhausted; create a new run",
             ));
         }
-        let Some(step) = run.sequence.get(run.generation_attempts).cloned() else {
+        let Some(mut step) = run.sequence.get(run.generation_attempts).cloned() else {
             return Err(ApiError::conflict(
                 "sequence_exhausted",
                 "sequence exhausted; reset the run before retrying",
@@ -906,6 +1009,35 @@ pub(crate) async fn execute_attempt(
         run.attempts_started += 1;
         run.generation_attempts += 1;
         let attempt = run.generation_attempts;
+        let mut first_used_by = None;
+        let mut repeat = None;
+        if let Some(IdempotencyKey { key, body }) = key {
+            let used = run.keys.entry(key).or_insert(KeyUse {
+                first_attempt: attempt,
+                running: 0,
+                accepted: None,
+            });
+            first_used_by = Some(used.first_attempt);
+            if let Some(body) = body {
+                // Resend's documented order of checks. A scripted failure skips them.
+                if step.is_success() {
+                    match used.accepted {
+                        _ if used.running > 0 => step.refuse(
+                            "concurrent_idempotent_requests",
+                            "Another request with this idempotency key is still running.",
+                        ),
+                        Some(first) if first.body != body => step.refuse(
+                            "invalid_idempotent_request",
+                            "This idempotency key was already used with a different request body.",
+                        ),
+                        first => repeat = first,
+                    }
+                }
+                used.running += 1;
+            }
+        }
+        // The first answer: what the first email's step would have returned.
+        let repeat = repeat.map(|first| (run.sequence[first.attempt - 1].clone(), first));
         if run.receipts.len() == MAX_RECEIPTS_PER_RUN {
             run.receipts.pop_front();
         }
@@ -922,6 +1054,8 @@ pub(crate) async fn execute_attempt(
             provider_accepted: None,
             injection_stage: None,
             injected_body_bytes: None,
+            idempotency_key_first_used_by: first_used_by,
+            replays_attempt: repeat.as_ref().map(|(_, first)| first.attempt),
             message: message.map(Arc::new),
         });
         let guard = AttemptGuard {
@@ -930,9 +1064,12 @@ pub(crate) async fn execute_attempt(
             generation: run.generation,
             attempt,
             started: now,
+            elapsed_ms: 0.0,
             finished: false,
+            key,
+            accepts: step.is_success() && repeat.is_none(),
         };
-        (step, guard)
+        (step, repeat, guard)
     };
     let permit = match step
         .method
@@ -985,15 +1122,19 @@ pub(crate) async fn execute_attempt(
         return Ok(response);
     }
     drop(permit);
-    let elapsed_ms = guard.started.elapsed().as_secs_f64() * 1000.0;
     guard.finish(Outcome::Completed);
+    let (step, attempt, elapsed_ms) = match repeat {
+        Some((step, first)) => (step, first.attempt, first.elapsed_ms),
+        None => (step, guard.attempt, guard.elapsed_ms),
+    };
     // Status was validated before storing the sequence.
+    let status = validate_simulated_status(step.status_code)?;
     if let Some(fixture) = &step.fixture {
         return Ok(fixture.response(status));
     }
     let mut result = json!({
         "operation": operation, "simulated": true, "run_id": id,
-        "generation": guard.generation, "attempt": guard.attempt, "sequence_step": guard.attempt,
+        "generation": guard.generation, "attempt": attempt, "sequence_step": attempt,
         "method": step.method, "requested_duration_ms": step.duration_ms,
         "elapsed_ms": elapsed_ms, "status_code": step.status_code,
         "blocks_thread": step.method.blocks_thread(),
