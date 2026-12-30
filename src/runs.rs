@@ -963,6 +963,11 @@ async fn attempt(
     .await
 }
 
+/// Marks an answer that the script did not write, and names its attempt. A
+/// provider route can put its provider's answer in place of it.
+#[derive(Clone)]
+pub(crate) struct OwnAnswer(pub(crate) String);
+
 pub(crate) async fn execute_attempt(
     state: AppState,
     id: String,
@@ -1142,7 +1147,8 @@ pub(crate) async fn execute_attempt(
     if status.is_client_error() || status.is_server_error() {
         result["error"] = json!(ErrorDetails::simulated(status));
     }
-    Ok(with_simulation_headers(
-        (status, Json(result)).into_response(),
-    ))
+    let mut response = with_simulation_headers((status, Json(result)).into_response());
+    let name = format!("{id}-{}-{attempt}", guard.generation);
+    response.extensions_mut().insert(OwnAnswer(name));
+    Ok(response)
 }

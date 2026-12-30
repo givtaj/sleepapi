@@ -17,7 +17,7 @@ use serde::Deserialize;
 use serde_json::{Value, json, value::RawValue};
 
 use crate::{
-    AppState, Object,
+    AppState, Object, aws,
     error::ApiError,
     runs::{
         Connection, Email, IDEMPOTENCY_KEY, IdempotencyKey, Message, Recipients, Sms,
@@ -40,6 +40,7 @@ pub(crate) fn routes() -> Router<AppState> {
             "/runs/{id}/providers/{generation}/twilio/2010-04-01/Accounts/{account}/Messages.json",
             post(twilio),
         )
+        .merge(aws::routes())
         .layer(DefaultBodyLimit::max(MAX_PROVIDER_BODY_BYTES))
 }
 
@@ -161,34 +162,12 @@ async fn twilio(
     path: Result<Path<(String, String, String)>, PathRejection>,
     version: Version,
     connection: Connection,
-    mut request: Request,
+    request: Request,
 ) -> Result<Response, ApiError> {
     let Path((id, generation, _account)) = path.map_err(invalid_path)?;
     let generation = parse_generation(&generation)?;
     let key = IdempotencyKey::read(request.headers());
-    let media = request
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .and_then(|value| value.parse::<mime::Mime>().ok());
-    if media
-        .is_none_or(|media| media.essence_str() != mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
-    {
-        return Err(ApiError::new(
-            StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            "expected application/x-www-form-urlencoded",
-        ));
-    }
-    // Axum Form checks the raw header with a case-sensitive prefix match.
-    // Normalize the verified media type before delegating body limits and decoding.
-    request.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("application/x-www-form-urlencoded"),
-    );
-    let Form(pairs) = Form::<Vec<(String, String)>>::from_request(request, &state)
-        .await
-        .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
-    let sms = TwilioSms::parse(pairs)?;
+    let sms = TwilioSms::parse(read_form(request, &state).await?)?;
     let sender = [&sms.from, &sms.messaging_service_sid]
         .into_iter()
         .flatten()
@@ -224,7 +203,37 @@ async fn twilio(
     .await
 }
 
-fn invalid_path(error: PathRejection) -> ApiError {
+/// The fields of a form in their order, because a name can repeat.
+pub(crate) async fn read_form(
+    mut request: Request,
+    state: &AppState,
+) -> Result<Vec<(String, String)>, ApiError> {
+    let media = request
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.parse::<mime::Mime>().ok());
+    if media
+        .is_none_or(|media| media.essence_str() != mime::APPLICATION_WWW_FORM_URLENCODED.as_ref())
+    {
+        return Err(ApiError::new(
+            StatusCode::UNSUPPORTED_MEDIA_TYPE,
+            "expected application/x-www-form-urlencoded",
+        ));
+    }
+    // Axum Form checks the raw header with a case-sensitive prefix match.
+    // Normalize the verified media type before delegating body limits and decoding.
+    request.headers_mut().insert(
+        header::CONTENT_TYPE,
+        HeaderValue::from_static("application/x-www-form-urlencoded"),
+    );
+    let Form(fields) = Form::<Vec<(String, String)>>::from_request(request, state)
+        .await
+        .map_err(|error| ApiError::new(error.status(), error.body_text()))?;
+    Ok(fields)
+}
+
+pub(crate) fn invalid_path(error: PathRejection) -> ApiError {
     ApiError::new(error.status(), error.body_text())
 }
 
