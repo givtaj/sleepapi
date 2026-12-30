@@ -223,7 +223,9 @@ The names and the order come from Resend's
 Resend's pages leave three points open. SleepAPI chose:
 
 - **A failed step leaves the key as it was.** After a scripted `429` or `503`,
-  the next try is a new email if none was sent before.
+  the next try is a new email if none was sent before. Resend's article says that
+  it stores the response, but not whether that includes an error, so a test should
+  not rely on this.
 - **"The same body" means the same JSON, whatever the order of its fields.** All
   fields count, also those SleepAPI does not capture, such as tags.
 - **A success counts as sent when the client gives up while it waits.** The next
