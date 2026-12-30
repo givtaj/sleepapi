@@ -116,7 +116,7 @@ async function exercise(mobile) {
     // In one line, because Windows PowerShell and cmd don't join lines that end in "\".
     const server = await page.textContent("#cmd-docker");
     assert.match(server, /^docker run --rm --name sleepapi -p 127\.0\.0\.1:3000:3000 ghcr\.io\/givtaj\/sleepapi:\S+$/);
-    // A release moves every pin. This fails when one is forgotten.
+    // A release moves the site's three image pins. The test fails when one is forgotten.
     assert.equal(await page.textContent("#cmd-demo"), `docker run --rm ${server.split(" ").pop()} demo`);
     // An older Resend SDK ignores baseUrl and sends real email, so the warning comes before the promise.
     assert.match(await page.innerText("body"),
