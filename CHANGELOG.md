@@ -17,7 +17,8 @@
   failure happens as written, with or without a key.
   The messages and receipts have two new fields: `idempotency_key_first_used_by`
   shows which attempts of a run carried the same key, on every route, and
-  `replays_attempt` marks a send that was no new email. `/metadata` reports
+  `replays_attempt` marks a send that was no new email. The embedded WebAssembly
+  and WASI HTTP builds do not have them. `/metadata` reports
   `idempotency_keys: true`. Sends without a key work as before. A test whose
   worker sends a key can notice the change:
   - Two successes in the script: the second send now gets the first answer.
