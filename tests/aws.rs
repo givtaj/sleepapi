@@ -497,7 +497,8 @@ async fn the_key_and_its_signature_are_kept_nowhere() {
         shown += &answer.unwrap().2;
     }
     let messages = run.list("messages").await;
-    assert_eq!(messages.as_array().unwrap().len(), 2);
+    // Two that took a step, and the last one, which found none left.
+    assert_eq!(messages.as_array().unwrap().len(), 3);
     shown += &messages.to_string();
     shown += &run.list("receipts").await.to_string();
     shown += std::str::from_utf8(&log.0.lock().unwrap()).unwrap();

@@ -116,7 +116,7 @@ async fn messages(app: &Router, id: &str) -> Value {
 }
 
 #[tokio::test(start_paused = true)]
-async fn channel_sends_capture_only_admitted_messages_and_share_the_run_sequence() {
+async fn channel_sends_share_the_run_sequence_and_invalid_messages_are_not_captured() {
     let app = app();
     let run = create(&app, json!({"sequence":[
         {"status_code":429,"duration_ms":0,"fixture":{"body":"try again","headers":{"retry-after":"1"}}},
@@ -194,17 +194,75 @@ async fn channel_sends_capture_only_admitted_messages_and_share_the_run_sequence
         messages(&app, id).await,
         json!({"run_id":id,"generation":1,"messages":[
             {"attempt":1,"status":429,"channel":"email","message":email},
-            {"attempt":3,"status":202,"channel":"sms","message":sms}
+            {"attempt":3,"status":202,"channel":"sms","message":sms},
+            {"attempt":4,"status":409,"channel":"sms","message":sms}
         ]})
     );
     let evidence = receipts(&app, id).await;
-    assert_eq!(evidence["receipts"].as_array().unwrap().len(), 3);
+    assert_eq!(evidence["receipts"].as_array().unwrap().len(), 4);
     assert!(evidence["receipts"][0].get("message").is_none());
     reset(&app, id, 1).await;
     assert_eq!(
         messages(&app, id).await,
         json!({"run_id":id,"generation":2,"messages":[]})
     );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_worker_that_sends_too_often_shows_every_send() {
+    let app = app();
+    let run = create(&app, zero_steps(&[429, 202])).await;
+    let id = run["run_id"].as_str().unwrap();
+    let send = json!({"generation":1,"message":{"to":"synthetic","text":"again"}});
+    for _ in 0..5 {
+        app.clone()
+            .oneshot(post(&format!("/runs/{id}/sms"), send.clone()))
+            .await
+            .unwrap();
+    }
+    let listed = messages(&app, id).await;
+    let statuses: Value = listed["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|sent| sent["status"].clone())
+        .collect();
+    assert_eq!(statuses, json!([429, 202, 409, 409, 409]));
+    assert_eq!(
+        receipts(&app, id).await["receipts"][4],
+        json!({"generation":1,"attempt":5,"sequence_step":5,"selected_status_code":409,
+            "method":"tokio_sleep","requested_duration_ms":0,"outcome":"completed","elapsed_ms":0.0})
+    );
+    let summary = inspect(&app, id).await;
+    assert_eq!(summary["retained_receipts"], 5);
+    // These two count the attempts that took a step.
+    assert_eq!(summary["attempts_started"], 2);
+    assert_eq!(summary["generation_attempts"], 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_loop_of_refused_sends_neither_pushes_out_the_script_nor_uses_up_the_run() {
+    // The list keeps 32 entries, and always at least one refused send among them.
+    for (steps, first, last) in [(2, 1, 32), (40, 10, 41)] {
+        let app = app();
+        let run = create(&app, zero_steps(&vec![200; steps])).await;
+        let id = run["run_id"].as_str().unwrap();
+        for _ in 0..steps + 1024 {
+            app.clone().oneshot(attempt(id, 1)).await.unwrap();
+        }
+        let listed = receipts(&app, id).await;
+        let listed = listed["receipts"].as_array().unwrap();
+        assert_eq!(listed.len(), 32);
+        assert_eq!(listed[0]["attempt"], first);
+        assert_eq!(listed[0]["selected_status_code"], 200);
+        assert_eq!(listed[31]["attempt"], last);
+        assert_eq!(listed[31]["selected_status_code"], 409);
+        assert_eq!(reset(&app, id, 1).await["attempts_started"], steps);
+        assert_eq!(
+            app.clone().oneshot(attempt(id, 2)).await.unwrap().status(),
+            StatusCode::OK
+        );
+    }
 }
 
 #[tokio::test(start_paused = true)]
