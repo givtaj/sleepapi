@@ -12,6 +12,8 @@ pub(crate) struct ErrorDetails {
     pub code: &'static str,
     pub message: String,
     pub retryable: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reason: Option<&'static str>,
 }
 
 impl ErrorDetails {
@@ -39,6 +41,7 @@ impl ErrorDetails {
             code,
             message: message.into(),
             retryable: matches!(status.as_u16(), 408 | 429 | 500 | 502 | 503 | 504),
+            reason: None,
         }
     }
 
@@ -126,6 +129,12 @@ impl ApiError {
         }
     }
 
+    pub fn conflict(reason: &'static str, message: &'static str) -> Self {
+        let mut conflict = Self::new(StatusCode::CONFLICT, message);
+        conflict.error.reason = Some(reason);
+        conflict
+    }
+
     pub fn message(&self) -> &str {
         &self.error.message
     }
@@ -137,6 +146,7 @@ impl ApiError {
                 code: "capacity_exceeded",
                 message: "All simulation slots are busy; retry later.".into(),
                 retryable: true,
+                reason: None,
             },
         }
     }

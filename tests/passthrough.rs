@@ -84,8 +84,9 @@ async fn any_request_below_the_run_base_url_is_an_attempt() {
     let (status, body) = send(&app, "PUT", &base, "application/json", "[1,2,3]").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(body["attempt"], 3);
-    let (status, _) = send(&app, "PATCH", &format!("{base}/x"), "text/plain", "").await;
+    let (status, body) = send(&app, "PATCH", &format!("{base}/x"), "text/plain", "").await;
     assert_eq!(status, StatusCode::CONFLICT, "the sequence is exhausted");
+    assert_eq!(body["error"]["reason"], "sequence_exhausted");
 }
 
 #[tokio::test]
@@ -115,10 +116,9 @@ async fn numeric_generations_are_pinned_and_latest_follows_resets() {
     assert_eq!(reset["generation"], 2);
 
     // A stale pinned URL consumes nothing; latest uses generation 2.
-    assert_eq!(
-        send(&app, "GET", &pinned, "text/plain", "").await.0,
-        StatusCode::CONFLICT
-    );
+    let (status, body) = send(&app, "GET", &pinned, "text/plain", "").await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(body["error"]["reason"], "stale_generation");
     let (status, body) = send(&app, "GET", &latest, "text/plain", "").await;
     assert_eq!(status, StatusCode::INTERNAL_SERVER_ERROR);
     assert_eq!(body["generation"], 2);

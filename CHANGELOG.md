@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- The four run errors that share the code `conflict` (HTTP 409) now also carry
+  `error.reason`: `stale_generation`, `sequence_exhausted`,
+  `attempt_budget_exhausted` or `generation_space_exhausted`. `error.code` and
+  the messages stay as they are. The new field can break a client that refuses
+  unknown fields in an error body, or a test that compares a whole `409` body.
+  The embedded WebAssembly and WASI HTTP builds do not have it. See
+  [Limits and errors](docs/recovery-runs.md#limits-and-errors).
+
 ## 0.1.1-alpha.11 — 2026-12-25
 
 One command shows a lost reply and its recovery, and a JavaScript or TypeScript worker can check its run handle before it sends.

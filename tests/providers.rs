@@ -120,6 +120,7 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         let (status, error) = request(&app, "POST", &stale, media, payload).await;
         assert_eq!(status, StatusCode::CONFLICT);
         assert_eq!(error["simulated"], false);
+        assert_eq!(error["error"]["reason"], "stale_generation");
     }
     let (_, empty) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
     assert_eq!(empty["messages"], json!([]));
@@ -139,6 +140,15 @@ async fn rejected_provider_messages_do_not_consume_a_step() {
         .0,
         StatusCode::CREATED
     );
+    // Both steps are used, so an extra send is refused and not listed.
+    for (path, media, payload) in [
+        (&email_path, JSON, emailed.as_str()),
+        (&sms_path, FORM, sms),
+    ] {
+        let (status, error) = request(&app, "POST", path, media, payload).await;
+        assert_eq!(status, StatusCode::CONFLICT);
+        assert_eq!(error["error"]["reason"], "sequence_exhausted");
+    }
     let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
     assert_eq!(
         captured["messages"],
