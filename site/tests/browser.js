@@ -111,7 +111,7 @@ async function exercise(mobile) {
     assert(await page.isVisible(".tally"));
     assert.match(await page.innerText(".tally-retry"), /^2\s+Your customer gets it twice\b/);
     assert.match(await page.innerText(".tally-check"), /^1\s+Sent exactly once\b/);
-    assert.match(await page.innerText(".trust"), /Open source[\s\S]*Nothing leaves it/);
+    assert.match(await page.innerText(".trust"), /Free and open source\.[\s\S]*Nothing leaves it/);
     await checkInstall();
     // In one line, because Windows PowerShell and cmd don't join lines that end in "\".
     const server = await page.textContent("#cmd-docker");

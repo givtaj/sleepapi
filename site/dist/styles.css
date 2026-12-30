@@ -97,7 +97,7 @@ em { color: var(--accent); font: italic 1.12em/.8 "Instrument Serif", Georgia, s
 .tally b { color: var(--ink); font-weight: 600; }
 .tally .tally-retry { border-color: var(--accent); }
 .tally-retry strong { color: var(--accent); }
-.trust { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 20px 0 0; padding: 0; font: .78rem/1.5 var(--mono); color: #b3aaa5; }
+.trust { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 20px 0 0; padding: 0; font: .78rem/1.5 var(--mono); color: #b3aaa5; }
 .trust li { display: flex; align-items: center; gap: 9px; }
 .trust li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .trust a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #83736a; }

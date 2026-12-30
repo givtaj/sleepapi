@@ -13,6 +13,7 @@
 
 **Test how your email or SMS worker handles provider retries and lost
 acknowledgements, locally, before a real provider does it to you in production.**
+Free and open source.
 
 Point your worker at SleepAPI instead of Resend or Twilio, script what the
 "provider" replies, and check what your worker did about it:
