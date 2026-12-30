@@ -1,59 +1,73 @@
 name: CI
 on:
   workflow_dispatch:
-permissions: {}
+permissions:
+  contents: read
 jobs:
-  first-try:
-    name: The README's first block on a clean machine / ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [ubuntu-24.04, ubuntu-24.04-arm]
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 12
+  other-requests:
+    name: What the AWS SDKs say about requests SleepAPI does not answer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - name: What the machine has before
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22.20.0'
+          package-manager-cache: false
+      - name: Nothing may reach AWS
+        run: printf '127.0.0.1 %s\n' email.us-east-1.amazonaws.com sns.us-east-1.amazonaws.com | sudo tee -a /etc/hosts
+      - name: The example on alpha.11, which has no AWS addresses
         run: |
-          uname -sm
-          docker version --format 'Docker {{.Server.Version}}, {{.Server.Os}}/{{.Server.Arch}}'
-          docker images --format '{{.Repository}}:{{.Tag}}' | grep -c sleepapi || echo "no SleepAPI image yet"
-      - name: The README as a visitor gets it
+          npm ci --prefix examples/provider-sdks --ignore-scripts --no-audit --no-fund
+          docker run --detach --rm --name old -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health; echo
+          status=0; node examples/provider-sdks/aws.mjs || status=$?; echo "RESULT not required: exit $status"
+          status=0; SLEEPAPI_REQUIRE_AWS=1 node examples/provider-sdks/aws.mjs 2>&1 | grep -E 'Skipped|AssertionError' || true
+          status=0; SLEEPAPI_REQUIRE_AWS=1 node examples/provider-sdks/aws.mjs > /dev/null 2>&1 || status=$?; echo "RESULT required: exit $status"
+          docker stop --timeout 7 old
+      - name: This checkout's server
         run: |
-          curl -fsSL https://raw.githubusercontent.com/givtaj/sleepapi/main/README.md -o README.md
-          python3 - <<'PY'
-          import re
-          text = open("README.md", encoding="utf-8").read()
-          start = text.index("```sh\n") + 6
-          end = text.index("```", start)
-          open("first.sh", "w").write(text[start:end])
-          start = text.index("```text\n", end) + 8
-          open("promised.txt", "w").write(text[start:text.index("```", start)])
-          PY
-          cat first.sh
-      - name: The first block, as written
+          docker build --quiet -t sleepapi:dev .
+          docker run --detach --rm --name new -p 127.0.0.1:3000:3000 sleepapi:dev
+          curl -fsS --retry 20 --retry-delay 1 --retry-all-errors http://127.0.0.1:3000/health; echo
+          SLEEPAPI_REQUIRE_AWS=1 node examples/provider-sdks/aws.mjs; echo "RESULT this checkout: exit $?"
+      - name: Other requests to the SES address
         run: |
-          set +e
-          start=$(date +%s%N)
-          bash first.sh > out.txt 2> err.txt
-          code=$?
-          end=$(date +%s%N)
-          echo "exit $code after $(( (end - start) / 1000000 )) ms, the download included"
-          echo "--- output"; cat out.txt
-          echo "--- what Docker says beside it"; cat err.txt
-          sed -E 's#(127\.0\.0\.1:)[0-9]+#\1PORT#' out.txt > a.txt
-          sed -E 's#(127\.0\.0\.1:)[0-9]+#\1PORT#' promised.txt > b.txt
-          if diff a.txt b.txt; then echo "RESULT: the output is the promised one, except the port"; else echo "RESULT: the output differs from the promised one"; fi
-          [ "$code" = 0 ] && [ $(( (end - start) / 1000000000 )) -lt 300 ]
-      - name: The command in the README's table, as written
-        run: |
-          set +e
-          command=$(grep -oE '`docker run [^`]*`' README.md | head -1 | tr -d '`')
-          echo "$command"
-          docker rmi --force ghcr.io/givtaj/sleepapi:0.1.1-alpha.11 > /dev/null
-          bash -c "$command" > table.txt 2>&1 &
-          for i in $(seq 1 60); do grep -q 'sleepapi listening' table.txt && break; sleep 1; done
-          echo "--- what it prints"; cat table.txt
-          echo "--- a call to the server from another terminal"
-          curl -sS -o /dev/null -w 'HTTP %{http_code}\n' http://127.0.0.1:3000/health
-          docker ps --format '{{.Image}} ports: "{{.Ports}}"'
-          docker stop $(docker ps -q) > /dev/null
+          npm install --prefix examples/provider-sdks --no-save --ignore-scripts --no-audit --no-fund @aws-sdk/client-ses@3
+          cat > examples/provider-sdks/other.mjs <<'JS'
+          import { GetAccountCommand, SendBulkEmailCommand, SESv2Client } from "@aws-sdk/client-sesv2";
+          import { SendEmailCommand, SESClient } from "@aws-sdk/client-ses";
+          import { connect } from "../../packages/client/index.js";
+          const test = { region: "us-east-1", credentials: { accessKeyId: "test", secretAccessKey: "test" } };
+          await connect("http://127.0.0.1:3000").withRun({ email: [{ status: 200 }] }, async (run) => {
+            const endpoint = run.providerBaseUrl("ses");
+            const say = async (what, call) => {
+              try { console.log("RESULT", what, "-> succeeded", JSON.stringify(await call())); }
+              catch (e) { console.log("RESULT", what, "->", e.name, "|", String(e.message).split("\n")[0].slice(0, 160), "| status", e.$metadata?.httpStatusCode ?? e.$response?.statusCode, "| attempts", e.$metadata?.attempts); }
+            };
+            const v2 = new SESv2Client({ ...test, endpoint }), v1 = new SESClient({ ...test, endpoint });
+            await say("version 2, SendBulkEmail", () => v2.send(new SendBulkEmailCommand({ FromEmailAddress: "sender@example.com", DefaultContent: { Template: { TemplateName: "t", TemplateData: "{}" } }, BulkEmailEntries: [{ Destination: { ToAddresses: ["reader@example.com"] } }] })));
+            await say("version 2, GetAccount", () => v2.send(new GetAccountCommand({})));
+            await say("version 1, SendEmail", () => v1.send(new SendEmailCommand({ Source: "sender@example.com", Destination: { ToAddresses: ["reader@example.com"] }, Message: { Subject: { Data: "Hi" }, Body: { Text: { Data: "Hi" } } } })));
+            console.log("RESULT attempts used:", (await run.emailAttempts()).length);
+            process.env.RUN_SES = endpoint;
+            const { execFileSync } = await import("node:child_process");
+            execFileSync("python3", ["-m", "venv", "/tmp/py"]); execFileSync("/tmp/py/bin/pip", ["install", "--quiet", "--disable-pip-version-check", "boto3"], { stdio: "inherit" });
+            execFileSync("/tmp/py/bin/python", ["-c", `
+          import boto3, os
+          print("RESULT boto3", boto3.__version__)
+          k = dict(region_name="us-east-1", aws_access_key_id="test", aws_secret_access_key="test", endpoint_url=os.environ["RUN_SES"])
+          def say(what, call):
+              try: print("RESULT", what, "-> succeeded", call())
+              except Exception as e: print("RESULT", what, "->", type(e).__name__, "|", str(e).split(chr(10))[0][:200])
+          say("Python, version 2, SendBulkEmail", lambda: boto3.client("sesv2", **k).send_bulk_email(FromEmailAddress="sender@example.com", DefaultContent={"Template": {"TemplateName": "t", "TemplateData": "{}"}}, BulkEmailEntries=[{"Destination": {"ToAddresses": ["reader@example.com"]}}]))
+          say("Python, version 1, SendEmail", lambda: boto3.client("ses", **k).send_email(Source="sender@example.com", Destination={"ToAddresses": ["reader@example.com"]}, Message={"Subject": {"Data": "Hi"}, "Body": {"Text": {"Data": "Hi"}}}))
+          `.replaceAll("\n          ", "\n")], { stdio: "inherit" });
+            console.log("RESULT attempts used after Python:", (await run.emailAttempts()).length);
+          });
+          JS
+          sed -i 's/^          //' examples/provider-sdks/other.mjs
+          node examples/provider-sdks/other.mjs
+          docker stop --timeout 7 new

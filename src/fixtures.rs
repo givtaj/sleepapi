@@ -80,6 +80,14 @@ fn invalid(message: &'static str) -> ApiError {
 }
 
 impl Fixture {
+    pub(crate) fn json(body: &serde_json::Value) -> Self {
+        Fixture {
+            body: body.to_string(),
+            content_type: default_content_type(),
+            headers: BTreeMap::new(),
+        }
+    }
+
     pub(crate) fn validate(&self) -> Result<(), ApiError> {
         if self.body.len() > MAX_FIXTURE_BODY_BYTES {
             return Err(invalid(

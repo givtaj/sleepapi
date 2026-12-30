@@ -54,4 +54,25 @@ await connect(base).withRun({
   }
 });
 
+// Releases up to alpha.11 ignore the key, so check this part only where it can work.
+const { capabilities } = await (await fetch(new URL("/metadata", base))).json();
+if (capabilities.idempotency_keys) {
+  await connect(base).withRun({
+    email: [
+      { status: 200, durationMs: 0, body: { id: emailId }, fault: "accept_then_drop" },
+      { status: 200, durationMs: 0, body: { id: "00000000-0000-4000-8000-000000000002" } },
+    ],
+  }, async (run) => {
+    const resend = new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") });
+    const lost = await resend.emails.send(email, { idempotencyKey: "order-12/receipt" });
+    assert.equal(lost.data, null);
+    const repeated = await resend.emails.send(email, { idempotencyKey: "order-12/receipt" });
+    assert.equal(repeated.error, null);
+    assert.equal(repeated.data.id, emailId);
+    const attempts = await run.emailAttempts();
+    assert.deepEqual(attempts.map((attempt) => attempt.replays_attempt), [undefined, 1]);
+  });
+  console.log("Passed: a Resend retry with the same idempotency key got the first answer.");
+}
+
 console.log("Passed: Resend 429 → 200, Twilio 400 → 201, all four local submissions matched.");
