@@ -46,7 +46,8 @@ export interface Attempt<C extends "email" | "sms", M> {
   attempt: number;
   channel: C;
   /**
-   * Configured response status, or 409 when an idempotency key check refused the send.
+   * Configured response status, or 409 when SleepAPI refused the send: after the last
+   * scripted step, or because of its idempotency key.
    * A transport fault can prevent the client from observing it.
    */
   status: number;

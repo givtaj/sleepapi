@@ -421,6 +421,45 @@ impl Run {
         }
         Ok(())
     }
+
+    /// Lists a request that came after the last step, with the 409 that it gets.
+    /// The run's counters stay as they are.
+    fn list_refused(&mut self, key: Option<IdempotencyKey>, message: Option<Message>) {
+        let last = self.receipts.back().map_or(0, |receipt| receipt.attempt);
+        if self.receipts.len() == MAX_RECEIPTS_PER_RUN {
+            // One is enough here: a loop must not push out what the script answered.
+            if last > self.sequence.len() {
+                return;
+            }
+            self.receipts.pop_front();
+        }
+        let attempt = last + 1;
+        let first_used_by = key.map(|IdempotencyKey { key, .. }| {
+            let new = KeyUse {
+                first_attempt: attempt,
+                running: 0,
+                accepted: None,
+            };
+            self.keys.entry(key).or_insert(new).first_attempt
+        });
+        self.receipts.push_back(Receipt {
+            generation: self.generation,
+            attempt,
+            sequence_step: attempt,
+            selected_status_code: StatusCode::CONFLICT.as_u16(),
+            method: WaitMethod::default(),
+            requested_duration_ms: 0,
+            outcome: Outcome::Completed,
+            elapsed_ms: Some(0.0),
+            fault: None,
+            provider_accepted: None,
+            injection_stage: None,
+            injected_body_bytes: None,
+            idempotency_key_first_used_by: first_used_by,
+            replays_attempt: None,
+            message: message.map(Arc::new),
+        });
+    }
 }
 
 impl RunStore {
@@ -1000,6 +1039,7 @@ pub(crate) async fn execute_attempt(
             ));
         }
         let Some(mut step) = run.sequence.get(run.generation_attempts).cloned() else {
+            run.list_refused(key, message);
             return Err(ApiError::conflict(
                 "sequence_exhausted",
                 "sequence exhausted; reset the run before retrying",
