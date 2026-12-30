@@ -43,9 +43,7 @@
         <p>You need Docker running Linux containers (AMD64 or ARM64). The server listens on loopback. Use synthetic values for messages and SDK credentials.</p>
         <div class="command-card">
           <div class="command-top"><span>Start the server</span><button type="button" data-copy="cmd-docker" hidden>Copy</button></div>
-          <pre tabindex="0" aria-label="Start with Docker"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi \
-  -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11</code></pre></div>
+          <pre tabindex="0" aria-label="Start with Docker"><code id="cmd-docker"><span class="kw">docker</span> run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11</code></pre></div>
         <p>Wait for <code>sleepapi listening</code>. Follow the <a href="https://github.com/givtaj/sleepapi#quickstart-a-lost-acknowledgement">quickstart</a> to send the same email twice. The simulator replies <code>429</code> first, then accepts the second attempt and drops the reply.</p>
         <p>Stop the server with <code>docker stop --timeout 7 sleepapi</code>.</p>
         <p>To build from source instead, clone the repository and run <code>cargo run --locked --bin sleepapi</code> with Rust 1.94 or newer.</p>

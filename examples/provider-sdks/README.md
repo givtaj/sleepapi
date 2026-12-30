@@ -5,9 +5,7 @@ This example runs the official Node clients against a local SleepAPI server. Res
 Start the server with Docker.
 
 ```sh
-docker run --rm --name sleepapi \
-  -p 127.0.0.1:3000:3000 \
-  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
+docker run --rm --name sleepapi -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi:0.1.1-alpha.11
 ```
 
 Wait for `sleepapi listening`. To run from source instead, use `cargo run --locked --bin sleepapi` from the repository root.

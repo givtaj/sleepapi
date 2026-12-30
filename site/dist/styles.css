@@ -207,6 +207,7 @@ button[data-copy]:hover, .sdk-tabs button:hover { color: var(--accent); }
 .sdk-tabs button[aria-selected=true] { color: var(--accent); background: #ff9a6117; }
 pre { overflow: auto; padding: 20px 22px; color: #f3e8df; line-height: 1.6; tab-size: 2; }
 pre code { font-size: .88rem; font-weight: 400; }
+#cmd-demo, #cmd-docker { white-space: pre-wrap; }
 .cm, .expected { color: #b7aca5; }
 .expected { font-size: .9rem; padding: 0 22px 18px; }
 .docs-section { padding-block: clamp(48px, 6vw, 96px); }
