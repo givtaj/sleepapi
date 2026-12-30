@@ -282,8 +282,11 @@ SDK reads `AWS_DEFAULT_REGION` in place of `AWS_REGION`.
 Always use made-up keys. If an SDK ignores the address, it calls AWS itself, and
 AWS refuses a request whose access key it doesn't know
 ([HTTP 403](https://docs.aws.amazon.com/ses/latest/APIReference-V2/CommonErrors.html)),
-so no message goes out. Two things can get in the way:
+so no message goes out. Three things can get in the way:
 
+- **The older SES client.** `@aws-sdk/client-ses` and `boto3.client("ses")` use
+  version 1, which SleepAPI doesn't answer. They read `AWS_ENDPOINT_URL_SES`, so
+  with the settings above they call AWS itself.
 - **`AWS_PROFILE`.** The JavaScript SDK prefers a profile to the two key
   variables, so it would use the profile's real keys. Keys in your code win over
   both.
@@ -323,7 +326,8 @@ write one.
 
 These requests get `400` and use no step:
 
-- Raw or template content. Only `Content.Simple` works.
+- Raw or template content. Only `Content.Simple` works. Nodemailer sends raw
+  content to SES, so it doesn't work.
 - An email without an address in `ToAddresses`, for example with only
   `BccAddresses`.
 - `Publish` to a topic or target, and every other SNS action.
