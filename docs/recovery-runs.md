@@ -96,6 +96,11 @@ The sequence is finite. A fourth attempt against the three-step example receives
 a structured `409` API error; it does not silently repeat the final success.
 Create a new run or reset the existing one to exercise the sequence again.
 
+In releases after alpha.11, the run lists such an attempt too, with status `409`:
+in its [receipts](#bounded-receipts) and, for a message, in `/messages`. So a test
+sees a client that sends too often. `attempts_started` and `generation_attempts`
+don't count it.
+
 ## Point an unmodified client at a run
 
 Current source also serves each run under a base URL that any HTTP client can
@@ -283,6 +288,9 @@ In releases after alpha.11, a request with an `Idempotency-Key` adds
 Resend route refuses a send with `409` because of its key, `selected_status_code`
 is `409` instead of the step's status, and `fault` is absent. See
 [Retry a Resend email with the same idempotency key](messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
+In the same releases, a request after the last step has a receipt with
+`selected_status_code` `409` and `requested_duration_ms` `0`. Its `attempt` and
+`sequence_step` go on counting past the last step.
 `elapsed_ms` is `null` while pending; afterwards it records server-side time
 since reservation, including scheduling. The selected status is the configured
 simulation response; it does not become a different status when a wait fails.
@@ -309,7 +317,7 @@ snapshot before cleanup if a test needs to retain it externally.
 | Stored live runs | 64 per server process, including runs from a runs file; expired runs are pruned before applying the limit; full capacity rejects creation with `429` |
 | Sequence | 1–64 steps; empty or oversized sequences are rejected |
 | Lifetime admitted attempts | 1,024 per run across all generations; reset does not replenish this budget; further attempts return `409` |
-| Retained receipts | Most recent 32 admitted attempts per run; older records are evicted |
+| Retained receipts | Most recent 32 per run; older records are evicted. Requests after the last step evict one record at most, so a client in a loop doesn't push out what the script answered |
 | Lifetime | `ttl_ms` defaults to 300,000; accepted range is 1–3,600,000 ms |
 | Step delay | Existing `SLEEPAPI_MAX_DURATION_MS` limit; default 30,000 ms |
 | Shared active waits | Existing `SLEEPAPI_MAX_IN_FLIGHT` limit; default 64 slots |

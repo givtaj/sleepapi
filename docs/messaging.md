@@ -428,10 +428,11 @@ handle selects one run. Email and SMS sent through the same handle consume its
 steps in admission order. In JavaScript, `emailAttempts()` and `smsAttempts()`
 return the named channel's captures from every run in the test, the email run
 first, so an SMS sent through the email handle appears in `smsAttempts()`.
-A send after a run's last scripted step gets HTTP 409 and is in neither list.
-To catch an extra send, script one step more than your worker should use.
-Attempt numbers count admissions on each run. `emailReceipts()` and
-`smsReceipts()` include all admissions on that channel's run.
+A send after a run's last scripted step gets HTTP 409. In releases after
+alpha.11 it is in its channel's list, with status 409. Up to alpha.11 it is in
+neither list, so script one step more than your worker should use to catch it.
+Attempt numbers count on each run, past its last step too. `emailReceipts()` and
+`smsReceipts()` include both channels' sends on that channel's run.
 
 In JavaScript, wait for the worker and inspect its submissions before the
 `withRun` callback settles and cleans up. A Rust parent can call
@@ -502,7 +503,8 @@ sequence in admission order. Separate runs isolate independent workers.
 | `DELETE /runs/{id}` | Release the run and its diagnostic data |
 
 The server captures the message when it admits the attempt, before the wait or
-fault. A captured status is the configured status, or `409` for a send that an
+fault. A captured status is the configured status, or `409` for a send that came
+after the last step or that an
 [idempotency key check](#retry-a-resend-email-with-the-same-idempotency-key)
 refused. Check the receipt for the server outcome, and check the worker for what it received. Capture is bounded to
 the 32 most recent admissions. Generic attempts count toward that window. Invalid
