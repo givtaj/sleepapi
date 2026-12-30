@@ -431,8 +431,8 @@ first, so an SMS sent through the email handle appears in `smsAttempts()`.
 A send after a run's last scripted step gets HTTP 409. In releases after
 alpha.11 it is in its channel's list, with status 409. Up to alpha.11 it is in
 neither list, so script one step more than your worker should use to catch it.
-Attempt numbers count on each run, past its last step too. `emailReceipts()` and
-`smsReceipts()` include both channels' sends on that channel's run.
+Attempt numbers count on each run, also past its last step. `emailReceipts()` and
+`smsReceipts()` include all attempts on that channel's run.
 
 In JavaScript, wait for the worker and inspect its submissions before the
 `withRun` callback settles and cleans up. A Rust parent can call
@@ -507,7 +507,7 @@ fault. A captured status is the configured status, or `409` for a send that came
 after the last step or that an
 [idempotency key check](#retry-a-resend-email-with-the-same-idempotency-key)
 refused. Check the receipt for the server outcome, and check the worker for what it received. Capture is bounded to
-the 32 most recent admissions. Generic attempts count toward that window. Invalid
+the run's [32 receipts](recovery-runs.md#limits-and-errors). Generic attempts count toward that window. Invalid
 envelopes, stale generations and rejected admissions consume no step. The native
 server enforces its existing 8 KiB request limit. Runs and submitted content
 expire together or disappear on restart. Keep the simulator on a trusted local

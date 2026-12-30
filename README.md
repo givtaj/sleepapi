@@ -18,14 +18,16 @@ Point your worker at SleepAPI instead of Resend or Twilio, script what the
 "provider" replies, and check what your worker did about it:
 
 - **Retries.** Reply `429` with `Retry-After`, then `202`, and check that the
-  worker waited and sent once more, not five times.
+  worker waited and sent once more, not five times. Up to alpha.11, script one
+  step more than the worker should use: a send after the last step is refused
+  there, but not listed.
 - **Lost acknowledgements.** Accept the message, then drop the connection before
   the reply (`accept_then_drop`). The worker sees a network error, but the
   "provider" has the message. Does your worker resend it and double-send, or
   mark it for reconciliation?
-- **Inspection.** Every submission is captured with its recipient, subject and
-  text, and each attempt has a receipt that records whether the simulated
-  provider accepted it.
+- **Inspection.** Every submission that takes a step is captured with its
+  recipient, subject and text, and each attempt has a receipt that records
+  whether the simulated provider accepted it.
 
 It works with the official Resend and Twilio Node SDKs by changing their base
 URL, with the bundled JavaScript/TypeScript and Rust clients, or with plain

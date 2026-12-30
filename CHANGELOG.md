@@ -27,14 +27,15 @@
 
   See [Retry a Resend email with the same idempotency key](docs/messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
 - A send after a run's last scripted step now shows in the run's messages and
-  receipts, with status `409`. So a test that counts its worker's sends sees every
-  extra one. Before, such a send got the same `409` answer but was in no list: with
+  receipts, with status `409`. So a test that counts its worker's sends sees the
+  extra ones. Before, such a send got the same `409` answer but was in no list: with
   `429` and `202` in the script, five sends showed as two. A run still lists 32
-  sends, and a worker in a loop pushes out one of them at most. The run's counters
-  stay as they were. A test whose client sends more often than the script has steps
-  can fail now, because these lists get longer. The embedded engine
-  (`sleepapi-sim`, with its WebAssembly and WASI builds) still lists no such send.
-  See [Execute the sequence](docs/recovery-runs.md#execute-the-sequence).
+  sends. When a worker sends in a loop, the later sends are left out, so the first
+  ones stay readable. The run's counters stay as they were. A test whose client
+  sends more often than the script has steps can fail now, because these lists get
+  longer. The embedded engine (`sleepapi-sim`, with its WebAssembly and WASI builds)
+  still lists no such send. See
+  [Execute the sequence](docs/recovery-runs.md#execute-the-sequence).
 - A run now also answers like AWS's email service SES (`SendEmail` of version 2)
   and its SMS service SNS (`Publish` to a phone number), so a test can point the
   real AWS SDK at SleepAPI. It shows what the SDK does by itself: after a lost

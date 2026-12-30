@@ -304,11 +304,11 @@ finished its simulation and prepared a response; it does not prove that the
 client received the response. A handler-cancellation outcome does not prove that
 already-started blocking work stopped.
 
-Only the most recent 32 admitted attempts per run are retained, in assignment
-order. Older receipts can be evicted while their work is still running. Later
-completion does not reinsert an evicted receipt. Reset clears receipts, and
-expiry or deletion removes the run's diagnostic state. Retrieve the bounded
-snapshot before cleanup if a test needs to retain it externally.
+Only 32 receipts per run are retained, in assignment order. Older receipts can be
+evicted while their work is still running. Later completion does not reinsert an
+evicted receipt. Reset clears receipts, and expiry or deletion removes the run's
+diagnostic state. Retrieve the bounded snapshot before cleanup if a test needs to
+retain it externally.
 
 ## Limits and errors
 
@@ -317,7 +317,7 @@ snapshot before cleanup if a test needs to retain it externally.
 | Stored live runs | 64 per server process, including runs from a runs file; expired runs are pruned before applying the limit; full capacity rejects creation with `429` |
 | Sequence | 1–64 steps; empty or oversized sequences are rejected |
 | Lifetime admitted attempts | 1,024 per run across all generations; reset does not replenish this budget; further attempts return `409` |
-| Retained receipts | Most recent 32 per run; older records are evicted. Requests after the last step evict one record at most, so a client in a loop doesn't push out what the script answered |
+| Retained receipts | Most recent 32 per run; older records are evicted. Requests after the last step only take free places, and the first of them evicts one record if none is free |
 | Lifetime | `ttl_ms` defaults to 300,000; accepted range is 1–3,600,000 ms |
 | Step delay | Existing `SLEEPAPI_MAX_DURATION_MS` limit; default 30,000 ms |
 | Shared active waits | Existing `SLEEPAPI_MAX_IN_FLIGHT` limit; default 64 slots |

@@ -242,7 +242,7 @@ async fn a_worker_that_sends_too_often_shows_every_send() {
 
 #[tokio::test(start_paused = true)]
 async fn a_loop_of_refused_sends_neither_pushes_out_the_script_nor_uses_up_the_run() {
-    // The list keeps 32 entries. One of them is always left for a refused send.
+    // The list keeps 32 entries, and always at least one refused send among them.
     for (steps, first, last) in [(2, 1, 32), (40, 10, 41)] {
         let app = app();
         let run = create(&app, zero_steps(&vec![200; steps])).await;
