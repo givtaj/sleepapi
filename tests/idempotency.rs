@@ -477,6 +477,25 @@ async fn the_first_answer_outlives_its_receipt() {
 }
 
 #[tokio::test]
+async fn a_send_after_the_last_step_is_listed_with_its_key() {
+    let server = Server::start().await;
+    let run = server.create(json!([accept("email-1")])).await;
+    for key in [KEY, KEY, "order-13/receipt", "order-13/receipt"] {
+        server.send(&run, Some(key), &email()).await;
+    }
+    let messages = server.list(&run, "messages").await;
+    assert_eq!(column(&messages, "status"), json!([200, 409, 409, 409]));
+    assert_eq!(
+        column(&messages, "idempotency_key_first_used_by"),
+        json!([1, 1, 3, 3])
+    );
+    assert_eq!(
+        column(&messages, "replays_attempt"),
+        json!([null, null, null, null])
+    );
+}
+
+#[tokio::test]
 async fn other_routes_only_record_the_key() {
     let server = Server::start().await;
     let ids: Vec<_> = (1..=7).map(|number| format!("answer-{number}")).collect();
