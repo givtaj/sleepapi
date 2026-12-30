@@ -10,6 +10,8 @@ if (base.protocol !== "http:" || !["127.0.0.1", "localhost", "[::1]"].includes(b
 }
 // Releases up to alpha.11 answer the AWS addresses with 404. Newer ones accept only POST: 405.
 if ((await fetch(new URL("/runs/any/providers/latest/sns", base))).status === 404) {
+  // CI sets this: it tests the server of this checkout, which must have them.
+  assert(!process.env.SLEEPAPI_REQUIRE_AWS, "This server does not have the AWS addresses.");
   console.log("Skipped: the AWS SDKs need a SleepAPI release after alpha.11.");
   process.exit();
 }

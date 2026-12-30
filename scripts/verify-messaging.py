@@ -35,7 +35,7 @@ def docker_server(image):
 
 def verify(address):
     base = f"http://{address[0]}:{address[1]}"
-    env = dict(os.environ, SLEEPAPI_BASE_URL=base)
+    env = dict(os.environ, SLEEPAPI_BASE_URL=base, SLEEPAPI_REQUIRE_AWS="1")
     commands = [
         (["node", "examples/messaging-js/demo.mjs", base], 20),
         (["node", "--test", "examples/messaging-js/welcome-retry.test.mjs"], 20),

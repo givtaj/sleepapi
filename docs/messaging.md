@@ -278,8 +278,8 @@ export AWS_SECRET_ACCESS_KEY=test
 
 `receipt-email` is the ID of a run, for example one
 [from a runs file](recovery-runs.md#load-runs-from-a-file-at-startup). For SNS,
-set `AWS_ENDPOINT_URL_SNS` to the same address with `/sns` at its end. Python's
-SDK reads `AWS_DEFAULT_REGION` in place of `AWS_REGION`.
+set `AWS_ENDPOINT_URL_SNS` to the address of your SMS run, with `/sns` in place
+of `/ses`. Python's SDK reads `AWS_DEFAULT_REGION` in place of `AWS_REGION`.
 
 Always use made-up keys. If an SDK ignores the address, it calls AWS itself, and
 AWS refuses a request whose access key it doesn't know
@@ -310,8 +310,9 @@ has an idempotency key for a repeat. So one call can send two messages. With
 
 Each request takes one step, the SDK's repeats too. A success gets a `MessageId`
 made of the run's ID, the generation and the attempt. A failure gets AWS's name
-for its status, such as `TooManyRequestsException` for a `429` from SES and
-`Throttled` for one from SNS. A `429` or `503` also gets `Retry-After: 1`.
+for its status, or the nearest one, such as `TooManyRequestsException` for a
+`429` from SES and `Throttled` for one from SNS. A `429` or `503` also gets
+`Retry-After: 1`.
 
 For another AWS error, write the answer yourself. SES answers in JSON:
 
@@ -336,6 +337,11 @@ These requests get `400` and use no step:
 
 The SDK reports SleepAPI's own refusals as errors with SleepAPI's names, such as
 `sequence_exhausted` for a request after the last step.
+
+Every other request to the SES address, such as `SendBulkEmail` or one from the
+older client, gets a plain `404` and uses no step. The SDKs can't read that
+answer: the JavaScript SDK reports `UnknownError`, and its older client a parse
+error.
 
 A request can be up to 256 KiB. Fields that SleepAPI doesn't capture, such as
 `EmailTags`, attachments or an SMS sender name, are ignored. The signature isn't
