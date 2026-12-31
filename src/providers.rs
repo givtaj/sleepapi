@@ -92,13 +92,13 @@ async fn resend(
     require_sender(&email.from)?;
     let message = Message::Email(Email {
         from: Some(email.from),
-        to: email.to.compact(),
+        to: email.to,
         subject: email.subject,
         text: email.text,
         html: email.html,
-        cc: email.cc.map(Recipients::compact),
-        bcc: email.bcc.map(Recipients::compact),
-        reply_to: email.reply_to.map(Recipients::compact),
+        cc: email.cc,
+        bcc: email.bcc,
+        reply_to: email.reply_to,
     });
     message.validate()?;
     let mut key = IdempotencyKey::read(&headers);
