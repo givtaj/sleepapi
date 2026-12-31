@@ -4,11 +4,9 @@ on:
   push:
     branches: [main]
   pull_request:
-    # Docs and website changes do not affect anything CI builds or tests.
+    # Website changes do not affect anything CI builds or tests.
     # Pushes to main still always run, because releases require a green main run.
     paths-ignore:
-      - '**.md'
-      - 'docs/**'
       - 'site/**'
       - 'LICENSE'
   workflow_dispatch:

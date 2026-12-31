@@ -8,8 +8,15 @@ JavaScript and TypeScript client for [SleepAPI](https://github.com/givtaj/sleepa
 a local server that simulates slow, failing and lost HTTP responses so you can
 test retries, timeouts and email/SMS senders.
 
+Start the server in a terminal of its own:
+
 ```sh
 docker run --rm -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi
+```
+
+Install the client in your project:
+
+```sh
 npm install --save-dev @sleepapi/client
 ```
 
