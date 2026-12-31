@@ -133,6 +133,10 @@ impl Request {
         self.body = body.into();
         self
     }
+    /// For the proof run only: what this code has of the body.
+    pub fn body_bytes(&self) -> &[u8] {
+        self.body.as_bytes()
+    }
     /// Sets a JSON body and `content-type: application/json`.
     pub fn json(self, value: &impl Serialize) -> Self {
         let body = serde_json::to_string(value).expect("serializable JSON body");
