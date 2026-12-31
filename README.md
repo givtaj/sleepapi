@@ -24,7 +24,7 @@ Point your worker at SleepAPI instead of Resend or Twilio, script what the
   "provider" has the message. Does your worker resend it and double-send, or
   mark it for reconciliation?
 - **Inspection.** Every submission is captured with its recipient, subject and
-  text, and each attempt has a receipt that records whether the simulated
+  text, and the receipt after a scripted drop records whether the simulated
   provider accepted it.
 
 It works with the official Resend and Twilio Node SDKs by changing their base
@@ -35,7 +35,7 @@ runs on your machine with no provider account or hosted service.
 
 | Package | Install | For |
 | --- | --- | --- |
-| [Docker image](https://github.com/givtaj/sleepapi/pkgs/container/sleepapi) | `docker run ghcr.io/givtaj/sleepapi` | The local server |
+| [Docker image](https://github.com/givtaj/sleepapi/pkgs/container/sleepapi) | `docker run --rm -p 127.0.0.1:3000:3000 ghcr.io/givtaj/sleepapi` | The local server |
 | [`@sleepapi/client` on npm](https://www.npmjs.com/package/@sleepapi/client) | `npm install --save-dev @sleepapi/client` | Node.js and TypeScript tests against the server |
 | [`sleepapi` on crates.io](https://crates.io/crates/sleepapi) | `cargo add --dev sleepapi` | Rust tests, in process, no server |
 
@@ -100,17 +100,23 @@ and ARM64 hosts. To build from source instead, see
 [Build the current source](#build-the-current-source)
 or run `cargo run --locked --bin sleepapi` from a checkout with Rust 1.94 or newer.
 
+On a Mac, SleepAPI can start without an error on a port that another app already
+uses, and then answers on `127.0.0.1` in that app's place. If your own app uses
+port 3000, publish another port, as in `-p 127.0.0.1:3100:3000`, and use it in
+`BASE_URL` below.
+
 ### 2. Script the provider: rate limit, then accept and drop the reply
 
 In a second terminal, create a run. The first send gets `429` with
 `Retry-After: 1`. The second is accepted with `202`, but the connection is
-closed before your worker sees the reply.
+closed before your worker sees the reply. The run lives for one hour; without
+`ttl_ms` it is five minutes.
 
 ```sh
 BASE_URL=http://127.0.0.1:3000
 RUN=$(curl -fsS "$BASE_URL/runs" \
   -H 'Content-Type: application/json' \
-  -d '{"sequence":[
+  -d '{"ttl_ms":3600000,"sequence":[
     {"status_code":429,"duration_ms":0,"fixture":{
       "content_type":"application/json",
       "body":"{\"error\":\"rate_limited\"}",
@@ -531,7 +537,7 @@ curl -i http://127.0.0.1:3000/sleep/thread \
   -H 'Content-Type: application/json' \
   -d '{"scenario":"rate_limited","duration_ms":50}'
 
-# Expected: curl times out with exit code 28, before the server's 200 response.
+# Expected: curl times out with exit code 28, before the server answers 200.
 curl --max-time 0.5 http://127.0.0.1:3000/sleep/park \
   -H 'Content-Type: application/json' \
   -d '{"scenario":"client_timeout"}'

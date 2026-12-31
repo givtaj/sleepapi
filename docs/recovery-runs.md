@@ -111,7 +111,9 @@ headers and body, so a client that calls `{base}/v1/orders?id=7` gets the same
 step it would get from `/attempts`. In releases after alpha.11, one header is
 recorded: the receipts show which attempts carried the same `Idempotency-Key`.
 The answer is the script's, with or without it. Browser preflight (`OPTIONS`)
-requests are not attempts.
+requests are not attempts. A `HEAD` request takes the next step but never gets
+its fault. On a `connection_drop` or `accept_then_drop` step it gets a complete,
+normal reply with the step's status, and its receipt says `handler_cancelled`.
 
 The generation in the path works like the one in an `/attempts` body: after a
 reset, a request to the old generation receives `409` and consumes nothing. To
