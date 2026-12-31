@@ -150,7 +150,6 @@ async fn email(request: Request, state: &AppState) -> Result<Message, ApiError> 
             "SleepAPI accepts only Content.Simple, no raw or template content",
         ));
     };
-    let recipients = |addresses: Vec<String>| Recipients::Many(addresses).compact();
     let to = email
         .destination
         .to_addresses
@@ -158,13 +157,13 @@ async fn email(request: Request, state: &AppState) -> Result<Message, ApiError> 
         .ok_or_else(|| invalid("SleepAPI needs an address in Destination.ToAddresses"))?;
     let message = Message::Email(Email {
         from: email.from_email_address,
-        to: recipients(to),
+        to: Recipients::Many(to),
         subject: content.subject.data,
         text: content.body.text.map(|text| text.data),
         html: content.body.html.map(|html| html.data),
-        cc: email.destination.cc_addresses.map(recipients),
-        bcc: email.destination.bcc_addresses.map(recipients),
-        reply_to: email.reply_to_addresses.map(recipients),
+        cc: email.destination.cc_addresses.map(Recipients::Many),
+        bcc: email.destination.bcc_addresses.map(Recipients::Many),
+        reply_to: email.reply_to_addresses.map(Recipients::Many),
     });
     message.validate()?;
     Ok(message)

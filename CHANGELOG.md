@@ -33,6 +33,15 @@
   `providerBaseUrl("ses")` and `providerBaseUrl("sns")` give the addresses. Raw
   and template content, and `Publish` to a topic, are refused. See
   [Send with the AWS SDK](docs/messaging.md#send-with-the-aws-sdk).
+- An SMS with an empty `to` is now refused on the native route,
+  `POST /runs/{run_id}/sms`, with HTTP 422, as on the Twilio route. It uses no
+  step. Before, it got the scripted answer, so a worker that lost the number
+  passed its test. Such a test can fail now. The embedded engine (`sleepapi-sim`,
+  with its WebAssembly and WASI builds) still accepts it.
+- On the native email route, a list with one address is now captured as a string,
+  as on the Resend route and as the types of `@sleepapi/client` say. Before, it
+  stayed a list, so a test that compares it with a list fails now. This holds for
+  `to`, `cc`, `bcc` and `reply_to`.
 
 ## 0.1.1-alpha.11 — 2026-12-25
 

@@ -330,3 +330,43 @@ async fn native_email_route_accepts_html_and_recipient_lists() {
     let (_, run) = request(&app, "GET", &base, JSON, "").await;
     assert_eq!(run["generation_attempts"], 1);
 }
+
+#[tokio::test]
+async fn native_email_route_captures_a_list_of_one_address_as_a_string() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[202]).await;
+    let email = json!({"generation":1,"message":{
+        "to":["a@example.test"],"cc":["b@example.test"],"bcc":["c@example.test","d@example.test"],
+        "reply_to":["e@example.test"],"subject":"s","text":"t"}});
+    let path = format!("{base}/email");
+    let (status, _) = request(&app, "POST", &path, JSON, &email.to_string()).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
+    assert_eq!(
+        captured["messages"][0]["message"],
+        json!({
+            "to":"a@example.test","cc":"b@example.test","bcc":["c@example.test","d@example.test"],
+            "reply_to":"e@example.test","subject":"s","text":"t"})
+    );
+}
+
+#[tokio::test]
+async fn native_sms_route_refuses_an_empty_number() {
+    let app = router(Config::default()).unwrap();
+    let base = create_run(&app, &[202]).await;
+    let path = format!("{base}/sms");
+    let sms = |to| json!({"generation":1,"message":{"to":to,"text":"hi"}}).to_string();
+    for to in ["", " "] {
+        let (status, error) = request(&app, "POST", &path, JSON, &sms(to)).await;
+        assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY, "{error}");
+        assert_eq!(error["error"]["message"], "to must not be empty");
+    }
+    // The refused sends used no step, so this one gets the scripted answer.
+    let (status, _) = request(&app, "POST", &path, JSON, &sms("+2000")).await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    let (_, captured) = request(&app, "GET", &format!("{base}/messages"), JSON, "").await;
+    assert_eq!(
+        captured["messages"],
+        json!([{"attempt":1,"status":202,"channel":"sms","message":{"to":"+2000","text":"hi"}}])
+    );
+}

@@ -20,7 +20,7 @@ use axum::{
     response::{IntoResponse, Response},
     routing::{MethodRouter, get, post},
 };
-use serde::{Deserialize, Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, Serializer, de::DeserializeOwned};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -198,24 +198,24 @@ struct SendRequest<M> {
 }
 
 /// One address, or a list of addresses. A single address is captured as a string.
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(untagged)]
 pub(crate) enum Recipients {
     One(String),
     Many(Vec<String>),
 }
 
-impl Recipients {
-    /// Captures a one-item list as a string, the shape used before lists were accepted.
-    pub(crate) fn compact(self) -> Self {
-        match self {
-            Recipients::Many(mut addresses) if addresses.len() == 1 => {
-                Recipients::One(addresses.pop().expect("one address"))
-            }
-            recipients => recipients,
+impl Serialize for Recipients {
+    /// Writes a one-item list as a string, whichever route it came from.
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        match self.addresses() {
+            [address] => address.serialize(serializer),
+            addresses => addresses.serialize(serializer),
         }
     }
+}
 
+impl Recipients {
     fn addresses(&self) -> &[String] {
         match self {
             Recipients::One(address) => std::slice::from_ref(address),
@@ -298,6 +298,12 @@ impl Message {
                 email.text.is_none() && email.html.is_none()
             }
             Message::Sms(sms) => {
+                if sms.to.trim().is_empty() {
+                    return Err(ApiError::new(
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        "to must not be empty",
+                    ));
+                }
                 sms.text.is_none() && sms.media_urls.is_empty() && sms.content_sid.is_none()
             }
         };

@@ -494,8 +494,8 @@ sequence in admission order. Separate runs isolate independent workers.
 
 | Operation | Request or result |
 | --- | --- |
-| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}`. `text` or `html` is required. `to`, `cc`, `bcc` and `reply_to` take one address or a list of up to 50 |
-| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}`. `text` or a `media_urls` list is required |
+| `POST /runs/{id}/email` | `{"generation":1,"message":{"to":"ada@example.test","subject":"Welcome","text":"Hello Ada"}}`. `text` or `html` is required. `to`, `cc`, `bcc` and `reply_to` take one address or a list of up to 50. A list with one address is captured as a string; up to alpha.11, as a list |
+| `POST /runs/{id}/sms` | `{"generation":1,"message":{"to":"+12025550123","text":"Hello Ada"}}`. `text` or a `media_urls` list is required. An empty `to` is refused; up to alpha.11, it gets the scripted answer |
 | `GET /runs/{id}/messages` | `{"run_id":"run-730148226915","generation":1,"messages":[{"attempt":1,"status":202,"channel":"sms","message":{"to":"+12025550123","text":"Hello Ada"}}]}` |
 | `GET /runs/{id}/receipts` | Server-side result for each recent attempt, including the injection stage and simulated acceptance where applicable |
 | `POST /runs/{id}/reset` | Supply the current generation, then use the returned generation. Reset clears captures and receipts |
