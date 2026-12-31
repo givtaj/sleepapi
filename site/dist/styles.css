@@ -97,7 +97,7 @@ em { color: var(--accent); font: italic 1.12em/.8 "Instrument Serif", Georgia, s
 .tally b { color: var(--ink); font-weight: 600; }
 .tally .tally-retry { border-color: var(--accent); }
 .tally-retry strong { color: var(--accent); }
-.trust { display: flex; flex-wrap: wrap; gap: 6px 24px; list-style: none; margin: 20px 0 0; padding: 0; font: .78rem/1.5 var(--mono); color: #b3aaa5; }
+.trust { display: flex; flex-wrap: wrap; gap: 6px 16px; list-style: none; margin: 20px 0 0; padding: 0; font: .78rem/1.5 var(--mono); color: #b3aaa5; }
 .trust li { display: flex; align-items: center; gap: 9px; }
 .trust li::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .trust a { text-decoration: underline; text-underline-offset: 3px; text-decoration-color: #83736a; }
@@ -188,8 +188,8 @@ em { color: var(--accent); font: italic 1.12em/.8 "Instrument Serif", Georgia, s
 .section-copy p + p { margin-top: 16px; }
 .accent, .inline-link, .guide a[aria-current], .masthead a[aria-current] { color: var(--accent); }
 .inline-link { display: inline-flex; gap: .55em; margin-top: 24px; font-weight: 600; }
-:is(.section-copy,.expected,.guide article) a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; text-decoration-color: #ff9a6188; }
-:is(.section-copy,.expected,.guide article) a:hover, .doc-links a:hover { color: #ffbf90; text-decoration-color: currentColor; }
+:is(.section-copy,.expected,.guide article,.questions) a { color: var(--accent); text-decoration: underline; text-underline-offset: .2em; text-decoration-color: #ff9a6188; }
+:is(.section-copy,.expected,.guide article,.questions) a:hover, .doc-links a:hover { color: #ffbf90; text-decoration-color: currentColor; }
 .pkg-icon { margin-right: .35em; vertical-align: -.1em; filter: invert(1); }
 code { font: .9em/1.55 var(--mono); overflow-wrap: anywhere; }
 :not(pre) > code { color: #ffd2b6; }
@@ -216,6 +216,9 @@ pre code { font-size: .88rem; font-weight: 400; }
 .doc-links a::after { content: "↗"; position: absolute; right: 6px; top: 26px; font: 20px/1 Arial; color: var(--accent); }
 .doc-links strong { font-weight: 580; font-size: 1.3rem; letter-spacing: -.025em; }
 .doc-links span { display: block; color: var(--muted); margin-top: 4px; }
+.questions { margin-bottom: clamp(48px, 6vw, 96px); padding: 24px clamp(18px, 3vw, 28px); color: var(--muted); }
+.questions h2 { font-size: 1.3rem; font-weight: 580; line-height: 1.3; letter-spacing: -.025em; color: var(--ink); }
+.questions p { margin-top: 8px; }
 .footer { justify-content: space-between; gap: 16px; padding-block: 36px; font-size: .89rem; color: var(--muted); }
 .footer .brand { font-size: 1.3rem; color: var(--ink); }
 .credits { text-align: center; }
