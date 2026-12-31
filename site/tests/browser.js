@@ -112,6 +112,14 @@ async function exercise(mobile) {
     assert.match(await page.innerText(".tally-retry"), /^2\s+Your customer gets it twice\b/);
     assert.match(await page.innerText(".tally-check"), /^1\s+Sent exactly once\b/);
     assert.match(await page.innerText(".trust"), /Free and open source\.[\s\S]*Nothing leaves it/);
+    // Where people can write to us, and what they can expect.
+    assert.deepEqual(await page.locator(".questions").locator("h2, p").allInnerTexts(), [
+      "Tried it? Tell us where you stopped.",
+      "Two lines help: the step you reached, and what happened.",
+      "Open an issue on GitHub. Everyone can read it, so leave out passwords and private data.",
+      "We read every message, but we can’t promise an answer or a date.",
+    ]);
+    assert.equal(await page.getAttribute(".questions a", "href"), "https://github.com/givtaj/sleepapi/issues/new/choose");
     await checkInstall();
     // In one line, because Windows PowerShell and cmd don't join lines that end in "\".
     const server = await page.textContent("#cmd-docker");

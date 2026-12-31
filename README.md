@@ -864,3 +864,10 @@ they keep working and stay tested, but get no new features for now.
 ## License
 
 MIT; see [LICENSE](LICENSE).
+
+## Questions and problems
+
+[Open an issue on GitHub](https://github.com/givtaj/sleepapi/issues/new/choose).
+Everyone can read it, so leave out passwords and private data.
+
+We read every message, but we can't promise an answer or a date.
