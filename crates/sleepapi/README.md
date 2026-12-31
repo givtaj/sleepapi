@@ -103,6 +103,15 @@ assert_eq!(sent.url, "/services/T000/B000");
 assert_eq!(sent.body_json().unwrap()["text"], "deployed");
 ```
 
+To play an outage, drop `server`: its open connections close too, and nobody
+gets a reply any more. A header that your code sent twice has both values, joined
+with `, `. For a body that is not text, such as an image, `sent.body_bytes()` has
+the exact bytes.
+
+Version 0.1.0 still answers a client that is already connected, keeps only the
+last value of such a header, leaves out header values that are not ASCII, and has
+no `body_bytes()`.
+
 The server is behind the default `server` feature. Use
 `default-features = false` if you only need the in-process API.
 

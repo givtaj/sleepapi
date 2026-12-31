@@ -26,6 +26,15 @@
   - A comparison of a whole receipt or message entry: the new fields appear.
 
   See [Retry a Resend email with the same idempotency key](docs/messaging.md#retry-a-resend-email-with-the-same-idempotency-key).
+- In the `sleepapi` Rust crate, a test server that is dropped now closes its open
+  connections too. In 0.1.0, a client that was already connected still got replies,
+  so a test of an outage could pass without one. A test that goes on using a
+  dropped server fails now.
+- In the `sleepapi` Rust crate, `sim.request()` now holds what real HTTP code sent.
+  A header sent twice has both values, joined with `, `; 0.1.0 kept only the last
+  one. A header value that is not ASCII is there; 0.1.0 left it out.
+  `Request::body_bytes()` gives the exact bytes of a body that is not text. Code
+  that writes a `Request { … }` by hand has to use `Request::new` instead.
 - A run now also answers like AWS's email service SES (`SendEmail` of version 2)
   and its SMS service SNS (`Publish` to a phone number), so a test can point the
   real AWS SDK at SleepAPI. It shows what the SDK does by itself: after a lost

@@ -106,8 +106,14 @@ impl Sms {
 pub struct Request {
     pub method: String,
     pub url: String,
+    /// A header that was sent more than once has its values joined with `, `.
     pub headers: BTreeMap<String, String>,
+    /// The body as text. For a body that is not text, such as an image, use
+    /// [`Request::body_bytes`].
     pub body: String,
+    /// The body as it was sent, when `body` can't hold it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    binary: Option<Vec<u8>>,
 }
 
 impl Request {
@@ -131,7 +137,12 @@ impl Request {
     }
     pub fn body(mut self, body: impl Into<String>) -> Self {
         self.body = body.into();
+        self.binary = None;
         self
+    }
+    /// The body exactly as it was sent, also when it is not text.
+    pub fn body_bytes(&self) -> &[u8] {
+        self.binary.as_deref().unwrap_or(self.body.as_bytes())
     }
     /// Sets a JSON body and `content-type: application/json`.
     pub fn json(self, value: &impl Serialize) -> Self {
