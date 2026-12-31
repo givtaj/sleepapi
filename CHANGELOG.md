@@ -9,6 +9,15 @@
   unknown fields in an error body, or a test that compares a whole `409` body.
   The embedded WebAssembly and WASI HTTP builds do not have it. See
   [Limits and errors](docs/recovery-runs.md#limits-and-errors).
+- In `@sleepapi/client`, a failing step with `retryAfterSeconds` and no `body` now
+  answers with an error in Resend's form, such as
+  `{"statusCode":429,"name":"rate_limit_exceeded",…}`. Before, the body was `null`
+  and Resend's SDK reported no error, so a worker could take the refused email as
+  sent. A test that compares this body has to expect the new one.
+- In `@sleepapi/client`, a wrong option name in a run, a step or a fault now throws
+  a `TypeError`, for example `retryAfter` or `ttl_ms`. Before, the client dropped it
+  without a word, and the run went on without it. A test that carries such a name,
+  or an extra key as a note, fails now.
 - A retry with the same `Idempotency-Key` now counts as one email on the Resend
   route: it gets the first answer again, as at Resend. The same key with another
   body gets HTTP 409 `invalid_idempotent_request`, and while the first request is

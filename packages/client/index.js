@@ -1,9 +1,27 @@
 const providerChannels = { resend: "email", ses: "email", twilio: "sms", sns: "sms" };
 
-function sequenceStep({ status, durationMs, body, retryAfterSeconds, fault }) {
+// A wrong name would be dropped here, so the server could not refuse it.
+function checkOptions(kind, options, known) {
+  const unknown = Object.keys(options).find(name => !known.includes(name));
+  if (unknown !== undefined) {
+    throw new TypeError(`Unknown ${kind} option "${unknown}". Supported are ${known.join(", ")}`);
+  }
+}
+
+// Resend's SDK reads this as an error. With the body `null` it would report none.
+const retryLater = status => ({
+  statusCode: status,
+  name: status === 429 ? "rate_limit_exceeded" : "application_error",
+  message: "Simulated provider asks to retry later.",
+});
+
+function sequenceStep(options) {
+  checkOptions("step", options, ["status", "durationMs", "body", "retryAfterSeconds", "fault"]);
+  const { status, durationMs, body, retryAfterSeconds, fault } = options;
   const step = { status_code: status, duration_ms: durationMs };
   if (body !== undefined || retryAfterSeconds !== undefined) {
-    step.fixture = { content_type: "application/json", body: JSON.stringify(body ?? null) };
+    const answer = body === undefined && status >= 400 ? retryLater(status) : body ?? null;
+    step.fixture = { content_type: "application/json", body: JSON.stringify(answer) };
     if (retryAfterSeconds !== undefined) {
       if (!Number.isSafeInteger(retryAfterSeconds) || retryAfterSeconds < 0) {
         throw new RangeError("retryAfterSeconds must be a nonnegative integer");
@@ -11,10 +29,11 @@ function sequenceStep({ status, durationMs, body, retryAfterSeconds, fault }) {
       step.fixture.headers = { "retry-after": String(retryAfterSeconds) };
     }
   }
-  if (fault !== undefined) {
-    step.fault = typeof fault === "string"
-      ? { type: fault }
-      : { type: fault.type, after_bytes: fault.afterBytes };
+  if (typeof fault === "string") {
+    step.fault = { type: fault };
+  } else if (fault !== undefined) {
+    checkOptions("fault", fault, ["type", "afterBytes"]);
+    step.fault = { type: fault.type, after_bytes: fault.afterBytes };
   }
   return step;
 }
@@ -86,6 +105,7 @@ export function connect(baseUrl, { fetch: fetchImpl = globalThis.fetch } = {}) {
   }
 
   async function withRun(config, callback) {
+    checkOptions("run", config, ["email", "sms", "ttlMs"]);
     const runs = new Map();
     let active = true;
     function channelRun(channel) {

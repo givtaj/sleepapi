@@ -3,7 +3,10 @@ export type Json = null | boolean | number | string | readonly Json[] | { readon
 export interface Step {
   status: number;
   durationMs?: number;
-  /** Encoded as a JSON response fixture, including when a string is supplied. */
+  /**
+   * Encoded as a JSON response fixture, including when a string is supplied.
+   * A failing step with `retryAfterSeconds` and no `body` answers with an error in Resend's form.
+   */
   body?: Json;
   retryAfterSeconds?: number;
   fault?: "connection_drop" | "accept_then_drop" | { type: "truncated_response"; afterBytes: number };

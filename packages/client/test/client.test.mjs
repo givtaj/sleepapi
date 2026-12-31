@@ -104,6 +104,39 @@ test("senders carry complete envelopes, return raw responses, and use independen
   ]);
 });
 
+test("a failing step with only retryAfterSeconds answers with an error in Resend's form", async () => {
+  const { client, requests } = fakeServer(({ method }) => method === "DELETE" ? deleted() : created("mail"));
+  await client.withRun({
+    email: [
+      { status: 429, retryAfterSeconds: 1 },
+      { status: 503, retryAfterSeconds: 2 },
+      { status: 429, retryAfterSeconds: 3, body: null },
+      { status: 202, retryAfterSeconds: 4 },
+    ],
+  }, () => {});
+  const retryLater = "Simulated provider asks to retry later.";
+  assert.deepEqual(requests[0].json.sequence.map(step => JSON.parse(step.fixture.body)), [
+    { statusCode: 429, name: "rate_limit_exceeded", message: retryLater },
+    { statusCode: 503, name: "application_error", message: retryLater },
+    null,
+    null,
+  ]);
+});
+
+for (const [kind, name, config] of [
+  ["run", "ttl_ms", { email: [{ status: 202 }], ttl_ms: 5 }],
+  ["step", "retryAfter", { email: [{ status: 429, retryAfter: 1 }] }],
+  ["fault", "after_bytes", { email: [{ status: 202, fault: { type: "truncated_response", after_bytes: 5 } }] }],
+]) {
+  test(`an unknown ${kind} option is an error`, async () => {
+    const { client, requests } = fakeServer(({ method }) => method === "DELETE" ? deleted() : created("mail"));
+    await assert.rejects(client.withRun(config, () => {}), {
+      name: "TypeError", message: new RegExp(`^Unknown ${kind} option "${name}"`),
+    });
+    assert.deepEqual(requests, []);
+  });
+}
+
 test("a worker attaches locally and sends with the copied generation and encoded run ID", async () => {
   const calls = [];
   const worker = connect(base + "/simulation/", {

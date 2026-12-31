@@ -181,6 +181,11 @@ For an existing vendor integration, the example configures the official Resend
 and Twilio clients with synthetic credentials and run-specific base URLs.
 Response fixtures supply the provider's JSON fields. [Run the vendor SDKs](../examples/provider-sdks/README.md)
 
+Up to alpha.11, give a failing step for Resend's SDK a `body`. With only
+`retryAfterSeconds`, its body is `null`, and the SDK reports no error. Later
+releases answer with an error in Resend's form. They also throw on a wrong option
+name, such as `retryAfter`, which alpha.11 ignores without a word.
+
 ## Retry a Resend email with the same idempotency key
 
 This works in releases after alpha.11. A server that supports it reports
