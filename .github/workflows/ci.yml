@@ -1,205 +1,139 @@
+# Shows that the four tests of the docs fail on the old texts and pass on the new ones, and that the new texts are true.
+# For this branch only, never merged. The new texts lie in proof/docs.
 name: CI
-
-on:
-  push:
-    branches: [main]
-  pull_request:
-    # Docs and website changes do not affect anything CI builds or tests.
-    # Pushes to main still always run, because releases require a green main run.
-    paths-ignore:
-      - '**.md'
-      - 'docs/**'
-      - 'site/**'
-      - 'LICENSE'
-  workflow_dispatch:
-
+on: workflow_dispatch
 permissions:
   contents: read
-
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
-  check:
-    name: Linux / Rust ${{ matrix.toolchain }}
+  tests:
+    name: The named tests fail on the old texts and pass on the new ones
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        toolchain: [stable, '1.94.0']
+    timeout-minutes: 5
     steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Install Rust
-        run: rustup toolchain install ${{ matrix.toolchain }} --profile minimal --component rustfmt --component clippy
-      - name: Check formatting
-        if: matrix.toolchain == 'stable'
-        run: |
-          cargo +${{ matrix.toolchain }} fmt --check
-          cargo +${{ matrix.toolchain }} fmt --check --manifest-path clients/rust/Cargo.toml
-          cargo +${{ matrix.toolchain }} fmt --check --manifest-path crates/sleepapi/Cargo.toml
-      - name: Lint
-        run: |
-          cargo +${{ matrix.toolchain }} clippy --locked --all-targets -- -D warnings
-          cargo +${{ matrix.toolchain }} clippy --locked --all-targets --manifest-path clients/rust/Cargo.toml -- -D warnings
-          cargo +${{ matrix.toolchain }} clippy --locked --all-targets --manifest-path crates/sleepapi/Cargo.toml -- -D warnings
-      - name: Test
-        run: cargo +${{ matrix.toolchain }} test --locked
-      - name: Test resource sampler shutdown
-        if: matrix.toolchain == 'stable'
-        run: python3 -B -m unittest discover -s scripts -p 'test_*.py' -v
-      - name: Build release
-        run: cargo +${{ matrix.toolchain }} build --release --locked
-      - name: Verify alpha acceptance thresholds
-        if: matrix.toolchain == 'stable'
-        run: python3 scripts/alpha-smoke.py --binary target/release/sleepapi
-      - name: Verify retry-client recovery and replay
-        if: matrix.toolchain == 'stable'
-        run: python3 examples/retry-client.py --binary target/release/sleepapi
-      - name: Verify source package
-        if: matrix.toolchain == 'stable'
-        run: cargo +${{ matrix.toolchain }} package --locked
-      - name: Verify lost-reply recovery with the installed package
-        if: matrix.toolchain == 'stable'
-        run: |
-          version=$(cargo metadata --locked --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "sleepapi") | .version')
-          package="target/package/sleepapi-$version"
-          cargo install --locked --path "$package" --root "$RUNNER_TEMP/sleepapi-install"
-          python3 -B "$package/scripts/verify-lost-reply.py" --installed-binary "$RUNNER_TEMP/sleepapi-install/bin/sleepapi"
-
-  docker:
-    name: Docker / ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: ubuntu-latest
-            platform: linux/amd64
-          - runner: ubuntu-24.04-arm
-            platform: linux/arm64
-    steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
-        with:
-          persist-credentials: false
-      - name: Build Linux image
-        run: docker build --platform ${{ matrix.platform }} --tag sleepapi:ci .
-      - name: Verify container HTTP and shutdown
-        run: python3 scripts/docker-smoke.py sleepapi:ci --metadata --healthcheck
-      - name: Verify the Compose file with this image
-        run: |
-          # compose.yaml pins the published tag. Point that name at the CI
-          # build for this step only; nothing here pulls or pushes it.
-          image=$(docker compose config --images)
-          docker tag sleepapi:ci "$image"
-          docker compose up --detach --wait --wait-timeout 30 --pull never
-          curl -fsS http://127.0.0.1:3000/health
-          docker compose down --timeout 7
-          docker image rm "$image"
-      - name: Verify runs loaded from a file at startup
-        run: |
-          # The example mounts its runs file read-only into a read-only container.
-          compose="docker compose --file examples/prepared-runs/compose.yaml"
-          image=$($compose config --images)
-          docker tag sleepapi:ci "$image"
-          $compose up --detach --wait --wait-timeout 30 --pull never --no-build
-          run=http://127.0.0.1:3000/runs/payments-flaky
-          curl -fsS "$run" | python3 -c 'import json, sys; r = json.load(sys.stdin); assert (r["generation"], r["ttl_ms"]) == (1, None), r'
-          for expected in 503 503 200; do
-            test "$(curl -sS -o /dev/null -w '%{http_code}' -X POST "$run/http/latest/v1/charges")" = "$expected"
-          done
-          $compose down --timeout 7
-          docker image rm "$image"
-          # An invalid file stops startup with exit 1 and a readable error.
-          dir=$(mktemp -d) && chmod 755 "$dir"
-          printf '{"runs":[{"run_id":"run-1","sequence":[{"status_code":200}]}]}' > "$dir/runs.json"
-          chmod 644 "$dir/runs.json"
-          status=0
-          docker run --rm --read-only --volume "$dir/runs.json:/runs.json:ro" \
-            --env SLEEPAPI_RUNS_FILE=/runs.json sleepapi:ci 2> "$dir/stderr" || status=$?
-          cat "$dir/stderr"
-          test "$status" = 1
-          grep -F 'sleepapi: invalid SLEEPAPI_RUNS_FILE /runs.json: runs[0]: run_id "run-1"' "$dir/stderr"
-      - name: Verify benchmark container ownership and cleanup
-        run: python3 -B scripts/benchmark-ownership-smoke.py sleepapi:ci
-      - name: Set up Node.js for messaging tests
-        if: matrix.platform == 'linux/amd64'
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
-        with:
-          node-version: '22.20.0'
-          package-manager-cache: false
-      - name: Test JavaScript and Rust messaging clients
-        if: matrix.platform == 'linux/amd64'
-        run: |
-          npm --prefix packages/client test
-          rustup toolchain install stable --profile minimal
-          cargo +stable test --manifest-path clients/rust/Cargo.toml --locked
-          cargo +stable test --manifest-path crates/sleepapi/Cargo.toml --locked
-          cargo +stable test --manifest-path crates/sleepapi/Cargo.toml --locked --no-default-features
-      - name: Install and type-check the packed JavaScript client
-        if: matrix.platform == 'linux/amd64'
-        run: |
-          consumer=$(mktemp -d)
-          tarball=$(npm pack ./packages/client --silent --pack-destination "$consumer")
-          cp packages/client/test/types.mts "$consumer/"
-          cd "$consumer"
-          npm install --ignore-scripts --no-audit --no-fund "./$tarball" typescript@6.0.3
-          ./node_modules/.bin/tsc --strict --target es2022 --module nodenext --outDir out types.mts
-          node out/types.mjs
-      - name: Build the React welcome email example
-        if: matrix.platform == 'linux/amd64'
-        run: |
-          npm ci --prefix examples/messaging-react
-          npm --prefix examples/messaging-react run build
-      - name: Exercise notification workers and provider SDKs against Docker
-        if: matrix.platform == 'linux/amd64'
+      - name: The old texts, exactly the named tests fail
         env:
-          RUSTUP_TOOLCHAIN: stable
+          EXPECTED: |
+            test_docker_run_publishes_a_port
+            test_nothing_follows_a_command_that_keeps_the_terminal
+            test_quickstart_run_lives_for_an_hour
+            test_shell_comments_have_no_open_quote
         run: |
-          npm ci --prefix examples/provider-sdks --ignore-scripts
-          python3 -B scripts/verify-messaging.py --image sleepapi:ci
-
-  portable:
-    name: Embedded Rust, WebAssembly and WASI HTTP
+          python3 -B -m unittest discover -s scripts -p 'test_docs.py' -v > all.txt 2>&1 || true
+          grep -q '^Ran 4 tests' all.txt || { cat all.txt; echo "Not four tests ran."; exit 1; }
+          if grep -E '^ERROR' all.txt; then cat all.txt; echo "A test broke instead of failing."; exit 1; fi
+          grep -E '^(FAIL|AssertionError)' all.txt
+          sed -nE 's/^FAIL: (test_[a-z_]+) .*/\1/p' all.txt | sort -u > failed.txt
+          printf '%s' "$EXPECTED" | sort | diff - failed.txt || { cat all.txt; echo "Other tests failed than the named ones (< named, > failed)."; exit 1; }
+          echo "Exactly the named tests failed: $(wc -l < failed.txt)"
+      - name: The new texts, all tests pass
+        run: |
+          rm all.txt failed.txt
+          cp -R proof/docs/. .
+          git status --short
+          python3 -B -m unittest discover -s scripts -p 'test_docs.py' -v
+      - name: One planted trap of each kind is found
+        run: |
+          plant() {
+            cp README.md keep.md
+            printf '\n```sh\n%b\n```\n' "$1" >> README.md
+            if python3 -B -m unittest discover -s scripts -p 'test_docs.py' > out.txt 2>&1; then echo "NOT FOUND: $1"; exit 1; fi
+            grep -E '^(FAIL:|AssertionError)' out.txt; cp keep.md README.md
+          }
+          plant 'docker run --rm \\\n  ghcr.io/givtaj/sleepapi:0.1.1-alpha.11'
+          plant 'docker compose up\ncurl http://127.0.0.1:3000/health'
+          plant 'cargo run --locked\ncurl http://127.0.0.1:3000/health'
+          plant "# Don't"
+  facts:
+    name: What the new texts say, on Linux
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      RUSTUP_TOOLCHAIN: stable
+    timeout-minutes: 15
     steps:
-      - name: Check out source
-        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+      - name: The first Docker command, old and new
+        run: |
+          try() {
+            command=$(grep -E '^\| \[Docker image\]' "$1" | grep -oE '`docker run [^`]*`' | tr -d '`')
+            echo "$command"
+            id=$(${command/docker run/docker run -d})
+            sleep 3
+            curl -sS http://127.0.0.1:3000/health || true
+            echo
+            docker stop --timeout 7 "$id" > /dev/null
+          }
+          try README.md
+          try proof/docs/README.md
+      - name: The quickstart's run, receipts and HEAD, on this checkout's server
+        run: |
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --locked
+          nohup target/debug/sleepapi > server.log 2>&1 &
+          curl --silent --show-error --fail --retry 20 --retry-delay 1 --retry-connrefused http://127.0.0.1:3000/health
+          echo
+          for text in README.md proof/docs/README.md; do
+            python3 - "$text" > quickstart.sh <<'PY'
+          import re, sys
+          text = open(sys.argv[1], encoding="utf-8").read()
+          step = text.split("### 2. Script the provider", 1)[1]
+          print(re.search(r"```sh\n(.*?)```", step, re.S).group(1))
+          PY
+            . ./quickstart.sh
+            echo "$text: $(curl -fsS "$BASE_URL/runs/$RUN_ID" | jq -c '{ttl_ms, expires_in_ms}')"
+          done
+          for call in HEAD GET; do
+            id=$(curl -fsS "$BASE_URL/runs" -H 'Content-Type: application/json' -d '{"sequence":[
+              {"status_code":202,"duration_ms":0},
+              {"status_code":202,"duration_ms":0,"fault":{"type":"accept_then_drop"}},
+              {"status_code":202,"duration_ms":0,"fault":{"type":"connection_drop"}},
+              {"status_code":200,"duration_ms":0,"fixture":{"body":"abcdef"},"fault":{"type":"truncated_response","after_bytes":3}}]}' | jq -er .run_id)
+            echo "== four $call requests: no fault, accept_then_drop, connection_drop, truncated_response"
+            for i in 1 2 3 4; do
+              if [ "$call" = HEAD ]; then set -- --head; else set --; fi
+              curl -sS -o /dev/null -w 'HTTP %{http_code}\n' "$@" "$BASE_URL/runs/$id/http/latest/x" 2>&1 || true
+            done
+            sleep 1
+            curl -fsS "$BASE_URL/runs/$id/receipts" | jq -c '.receipts[] | {attempt, outcome, provider_accepted}'
+          done
+      - name: Another app on the port, on Linux
+        run: |
+          nohup node -e 'require("http").createServer((q, s) => s.end("my app\n")).listen(3200)' > app.log 2>&1 &
+          sleep 2
+          SLEEPAPI_ADDR=127.0.0.1:3200 nohup target/debug/sleepapi > server2.log 2>&1 &
+          pid=$!
+          sleep 3
+          if kill -0 "$pid" 2> /dev/null; then echo "it runs"; else wait "$pid" || echo "it ended with exit $?"; fi
+          cat server2.log
+  mac:
+    name: What the new texts say, on a Mac
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          node-version: '22.20.0'
-          package-manager-cache: false
-      - name: Set up Rust and WebAssembly tools
+          persist-credentials: false
+      - name: The Scenarios block pasted into zsh, old and new
         run: |
-          rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown,wasm32-wasip2
-          # Prebuilt wasm-bindgen: compiling it from source took about 80 seconds per run.
-          wasm_bindgen=wasm-bindgen-0.2.125-x86_64-unknown-linux-musl
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/$wasm_bindgen.tar.gz" \
-            "https://github.com/wasm-bindgen/wasm-bindgen/releases/download/0.2.125/$wasm_bindgen.tar.gz"
-          echo "21d81ef7414a0a585861a60ea4ae2b7970eccaed09d4a4e05f8bc4b159827dea  $RUNNER_TEMP/$wasm_bindgen.tar.gz" | sha256sum --check
-          tar -xzf "$RUNNER_TEMP/$wasm_bindgen.tar.gz" -C "$RUNNER_TEMP"
-          echo "$RUNNER_TEMP/$wasm_bindgen" >> "$GITHUB_PATH"
-          npm install --prefix "$RUNNER_TEMP/wasi-js" --no-audit --no-fund @bytecodealliance/jco@1.43.0
-          echo "$RUNNER_TEMP/wasi-js/node_modules/.bin" >> "$GITHUB_PATH"
-      - name: Test embedded Rust
-        run: cargo test --locked --manifest-path portable/Cargo.toml
-      - name: Build and exercise embedded WebAssembly from JavaScript
+          python3 proof/paste.py README.md "## Scenarios"
+          python3 proof/paste.py proof/docs/README.md "## Scenarios"
+      - name: Another app on the port
         run: |
-          sh portable/js/build.sh
-          node --test portable/tests/embedded.mjs
-      - name: Build and exercise the WASI HTTP component
-        run: |
-          cargo build --locked --release --manifest-path portable/Cargo.toml --target-dir portable/target --target wasm32-wasip2
-          node --test portable/tests/wasi.mjs
+          rustup toolchain install stable --profile minimal
+          cargo +stable build --locked
+          nohup node -e 'require("http").createServer((q, s) => s.end("my app")).listen(3000)' > app.log 2>&1 &
+          nohup node -e 'require("http").createServer((q, s) => s.end("my app")).listen(3200, "127.0.0.1")' > app2.log 2>&1 &
+          sleep 2
+          echo "an app on all addresses, before: 127.0.0.1 says $(curl -sS http://127.0.0.1:3000/health), localhost says $(curl -sS http://localhost:3000/health)"
+          nohup target/debug/sleepapi > server.log 2>&1 &
+          sleep 3
+          echo "after: 127.0.0.1 says $(curl -sS http://127.0.0.1:3000/health), localhost says $(curl -sS http://localhost:3000/health)"
+          cat server.log
+          echo "an app on 127.0.0.1 only:"
+          SLEEPAPI_ADDR=127.0.0.1:3200 nohup target/debug/sleepapi > server2.log 2>&1 &
+          pid=$!
+          sleep 3
+          if kill -0 "$pid" 2> /dev/null; then echo "it runs"; else wait "$pid" || echo "it ended with exit $?"; fi
+          cat server2.log
