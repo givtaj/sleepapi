@@ -54,6 +54,12 @@ await connect(base).withRun({
   }
 });
 
+// A step with only `retryAfterSeconds` is an error for the SDK too.
+await connect(base).withRun({ email: [{ status: 429, durationMs: 0, retryAfterSeconds: 1 }] }, async (run) => {
+  const resend = new Resend("re_synthetic", { baseUrl: run.providerBaseUrl("resend") });
+  assert.equal((await resend.emails.send(email)).error?.name, "rate_limit_exceeded");
+});
+
 // Releases up to alpha.11 ignore the key, so check this part only where it can work.
 const { capabilities } = await (await fetch(new URL("/metadata", base))).json();
 if (capabilities.idempotency_keys) {
