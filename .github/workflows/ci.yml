@@ -1,12 +1,11 @@
-# Shows that the crate's new tests fail without the repair and pass with it, and what the flag in it is for.
-# For this branch only, never merged.
+# Do the crate's own tests notice when only the flag is missing? For this branch only, never merged.
 name: CI
 on: workflow_dispatch
 permissions:
   contents: read
 jobs:
   proof:
-    name: The named tests fail without the repair and pass with it
+    name: The crate's tests on the repair without its flag
     runs-on: ubuntu-latest
     timeout-minutes: 15
     defaults:
@@ -16,44 +15,12 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-      - name: Main's code, exactly the named tests fail
-        env:
-          EXPECTED: |
-            server::a_dropped_server_answers_no_connected_client
-            server::repeated_and_non_ascii_headers_and_a_binary_body_are_captured
-        run: |
-          cargo +stable test --locked --no-fail-fast 2>&1 | tee all.txt
-          grep -q '^test result: ' all.txt || { echo "No test ran."; exit 1; }
-          sed -nE 's/^test (.*) \.\.\. FAILED$/\1/p' all.txt | sort > failed.txt
-          printf '%s' "$EXPECTED" | sort | diff - failed.txt || { echo "Other tests failed than the named ones (< named, > failed)."; exit 1; }
-          echo "Exactly the named tests failed: $(wc -l < failed.txt)"
-      - name: How often a connected client still gets a reply after the drop, on a busy machine
-        run: |
-          race() {
-            cp ../../proof/race.rs tests/race.rs
-            cargo +stable test --locked --test race --no-run --message-format=json 2>/dev/null | jq -r 'select(.executable != null and .target.name == "race") | .executable' > race.txt
-            for i in 1 2 3 4 5 6 7 8 9 10 11 12; do timeout 180 "$(cat race.txt)" --nocapture > "race-$i.txt" 2>&1 & done
-            wait
-            echo "$1: $(cat race-*.txt | grep -o 'RACE .*' | awk '{ n++; a += $3; c += $5; r += $7 } END { print n " runs, " a+0 " answered and " c+0 " captured of " r+0 }')"
-            grep -h panicked race-*.txt | sort | uniq -c | head -3 || true
-            rm race-*.txt tests/race.rs
-          }
-          race "main's code"
+      - run: rustup toolchain install stable --profile minimal
+      - run: |
           cp ../../proof/lib.rs src/lib.rs
           cp ../../proof/server-without-flag.rs src/server.rs
-          race "the repair without its flag"
-          cp ../../proof/server.rs src/server.rs
-          race "the repair"
-      - name: The repaired crate
-        run: |
-          cargo +stable fmt --check
-          cargo +stable clippy --locked --all-targets -- -D warnings
-          RUSTDOCFLAGS="-D warnings" cargo +stable doc --locked --no-deps
-          cargo +stable test --locked
-          cargo +stable test --locked --no-default-features
           cargo +stable test --locked --test sim --no-run --message-format=json 2>/dev/null | jq -r 'select(.executable != null and .target.name == "sim") | .executable' > sim.txt
           for i in $(seq 100); do "$(cat sim.txt)" server:: > "sim-$i.txt" 2>&1 & done
           wait
-          echo "The server's tests, 100 times at once: $(cat sim-*.txt | grep -c '^test result: ok') times ok"
-          [ "$(cat sim-*.txt | grep -c '^test result: ok')" = 100 ]
+          echo "Without the flag, 100 times at once: $(cat sim-*.txt | grep -c '^test result: ok') times ok"
+          cat sim-*.txt | grep -E '^test .*FAILED|left:|right:' | sort | uniq -c || true
