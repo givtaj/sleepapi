@@ -5,16 +5,20 @@ use hyper::server::conn::http1;
 use hyper::service::service_fn;
 use hyper_util::rt::TokioIo;
 use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use tokio::net::TcpListener;
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 
 /// A local HTTP server on `127.0.0.1` and a free port. Every request is
 /// captured in [`Sim::request`] and answered from that channel's script.
 /// A [`Reply::lost`](crate::Reply::lost) closes the connection without a reply.
-/// The server stops when this value is dropped.
+/// The server stops when this value is dropped: open connections close, and
+/// no request after that is captured or answered.
 #[derive(Debug)]
 pub struct Server {
     addr: SocketAddr,
+    stopped: Arc<AtomicBool>,
     task: JoinHandle<()>,
 }
 
@@ -30,6 +34,9 @@ impl Server {
 
 impl Drop for Server {
     fn drop(&mut self) {
+        // The abort closes the connections, but the runtime does that a
+        // moment later. The flag counts at once.
+        self.stopped.store(true, Ordering::SeqCst);
         self.task.abort();
     }
 }
@@ -42,18 +49,29 @@ impl Sim {
         let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
         let addr = listener.local_addr()?;
         let channel = self.request();
+        let stopped = Arc::new(AtomicBool::new(false));
+        let flag = Arc::clone(&stopped);
         let task = tokio::spawn(async move {
+            // The connections end with this task.
+            let mut connections = JoinSet::new();
             while let Ok((stream, _)) = listener.accept().await {
-                let channel = channel.clone();
-                tokio::spawn(async move {
-                    let service = service_fn(move |req| handle(channel.clone(), req));
+                let (channel, flag) = (channel.clone(), Arc::clone(&flag));
+                connections.spawn(async move {
+                    let service =
+                        service_fn(move |req| handle(channel.clone(), Arc::clone(&flag), req));
                     let _ = http1::Builder::new()
                         .serve_connection(TokioIo::new(stream), service)
                         .await;
                 });
             }
+            // After a failed accept, the open connections still get their replies.
+            while connections.join_next().await.is_some() {}
         });
-        Ok(Server { addr, task })
+        Ok(Server {
+            addr,
+            stopped,
+            task,
+        })
     }
 }
 
@@ -61,10 +79,14 @@ type BoxError = Box<dyn std::error::Error + Send + Sync>;
 
 async fn handle(
     channel: Channel<Request>,
+    stopped: Arc<AtomicBool>,
     req: hyper::Request<Incoming>,
 ) -> Result<hyper::Response<Full<Bytes>>, BoxError> {
     let request = capture(req).await?;
-    // On a lost reply the error makes hyper close the connection unanswered.
+    // An error makes hyper close the connection unanswered.
+    if stopped.load(Ordering::SeqCst) {
+        return Err("the server was dropped".into());
+    }
     let reply = channel.send(request).await?;
     let mut response = hyper::Response::builder().status(reply.status);
     for (name, value) in &reply.headers {
@@ -82,10 +104,17 @@ async fn capture(req: hyper::Request<Incoming>) -> Result<Request, BoxError> {
         .map_or_else(|| parts.uri.path().to_owned(), |p| p.as_str().to_owned());
     let mut request =
         Request::new(parts.method.as_str(), url).body(String::from_utf8_lossy(&body).into_owned());
-    for (name, value) in &parts.headers {
-        if let Ok(value) = value.to_str() {
-            request = request.header(name.as_str(), value);
-        }
+    if std::str::from_utf8(&body).is_err() {
+        request.binary = Some(body.into());
+    }
+    for name in parts.headers.keys() {
+        let values: Vec<_> = parts
+            .headers
+            .get_all(name)
+            .iter()
+            .map(|value| String::from_utf8_lossy(value.as_bytes()))
+            .collect();
+        request = request.header(name.as_str(), values.join(", "));
     }
     Ok(request)
 }

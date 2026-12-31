@@ -82,6 +82,7 @@ async fn unscripted_sends_get_ok_and_channels_are_independent() {
 #[cfg(feature = "server")]
 mod server {
     use super::*;
+    use reqwest::header::HeaderValue;
 
     #[tokio::test]
     async fn http_requests_are_captured_and_scripted() {
@@ -128,5 +129,56 @@ mod server {
             .await;
         assert!(result.is_err());
         assert_eq!(sim.request().last().unwrap().body, "payload");
+    }
+
+    #[tokio::test]
+    async fn a_dropped_server_answers_no_connected_client() {
+        let sim = Sim::new();
+        let server = sim.serve().await.unwrap();
+        let url = server.url();
+        // Reading the whole reply keeps this client connected for its next send.
+        let connected = reqwest::Client::new();
+        let first = connected.post(&url).send().await.unwrap();
+        first.text().await.unwrap();
+        sim.request().reply(Reply::ok().delay_ms(200));
+        let waiting = tokio::spawn(reqwest::Client::new().post(&url).send());
+        while sim.request().sent().len() < 2 {
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+
+        drop(server);
+        let waiting_fails = waiting.await.unwrap().is_err();
+        let next_send_fails = connected.post(&url).send().await.is_err();
+        assert_eq!(
+            (waiting_fails, next_send_fails, sim.request().sent().len()),
+            (true, true, 2)
+        );
+    }
+
+    #[tokio::test]
+    async fn repeated_and_non_ascii_headers_and_a_binary_body_are_captured() {
+        let sim = Sim::new();
+        let server = sim.serve().await.unwrap();
+        let image = b"\x89PNG\r\n\xff\0";
+        reqwest::Client::new()
+            .post(server.url())
+            .header("idempotency-key", "key-1")
+            .header("idempotency-key", "key-2")
+            .header("x-name", HeaderValue::from_bytes("Zoë".as_bytes()).unwrap())
+            .body(image.to_vec())
+            .send()
+            .await
+            .unwrap();
+
+        let sent = sim.request().last().unwrap();
+        let header = |name: &str| sent.headers.get(name).map(String::as_str);
+        assert_eq!(
+            (
+                header("idempotency-key"),
+                header("x-name"),
+                sent.body_bytes()
+            ),
+            (Some("key-1, key-2"), Some("Zoë"), &image[..])
+        );
     }
 }
